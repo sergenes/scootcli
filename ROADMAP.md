@@ -201,7 +201,7 @@ Both bar segments change `build_status_text`, so the bar's width budget is settl
   Decide whether to raise `SCOOT_MAX_STEPS` from 50 to 100 and `SCOOT_COMPACT_AT` from 100,000 to 200,000 context tokens, against the default models' windows.
   Done: steps are 100. The compaction threshold is no longer one number: it follows each model's context window (80% of it, 200,000 at most, under a price step), which also makes small local models compact in time.
 - [x] **Bar width budget:** a narrow terminal drops whole segments, least important first, and shortens the branch before the error goes.
-- [ ] **Released:** merge to `main`, tag `v0.18.0`, upload to PyPI.
+- [x] **Released:** merged to `main`, tagged `v0.18.0`, and uploaded to PyPI (2026-12-01).
 
 ### After 0.18.0
 

@@ -4,7 +4,7 @@ All notable changes to `scoot`. Format loosely follows [Keep a Changelog](https:
 Versions before 0.1.0 were internal builds of mini_agent, the tool's predecessor, renumbered `0.0.N` here and trimmed to what still describes the public tool.
 What comes next lives in [`ROADMAP.md`](./ROADMAP.md); the behaviour spec in [`SPEC.md`](SPEC.md); design notes in [`DESIGN.md`](./DESIGN.md).
 
-## [0.18.0] — knows where it is (unreleased)
+## [0.18.0] — knows where it is (2026-12-01)
 - **The Git branch is in the status bar and the banner.** `⌂ folder (branch)·id` in the bar and `root: … (branch)` in the banner, `(@0986640)` when HEAD is detached, nothing outside Git. The branch is read from `.git/HEAD` on every repaint without running Git, so a checkout made in another shell, a `/worktree`, and a linked worktree all show the right name. A long name is cut in the middle so both ends stay readable.
 - **The bar notices a checkout while you are not typing.** At a quiet prompt scoot checks the branch every 10 seconds and redraws the bar only if it changed; what you have typed and the caret stay as they are. `SCOOT_BRANCH_REFRESH` sets the interval, `0` turns it off.
 - **`/effort` changes the reasoning effort in a running session.** `SCOOT_EFFORT` was the only way, so a change meant a restart. `/effort low|medium|high|xhigh|off` applies from the next model call and is saved for the next launch; `SCOOT_EFFORT` or `--effort`, when set, still decide at launch. `off` (also accepted by the variable and the flag) sends no effort and leaves the model on its own default. `/effort` alone and `/status` say what is set, where it came from, and what the active model is actually sent.
