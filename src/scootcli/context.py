@@ -57,15 +57,29 @@ _KEEP_TAIL = 1                    # keep at least the last user turn verbatim wh
 _SUMMARY_INPUT_CAP = 100_000     # chars of older conversation sent for summarization (keep it bounded)
 
 
+def compact_threshold(session, cfg=None, lookup: bool = True, cancel_event=None) -> int:
+    """Tokens of context at which this session compacts, for the model it is using now."""
+    from .contextwindow import compact_at
+
+    return compact_at(session, cfg, lookup=lookup, cancel_event=cancel_event)
+
+
+def _summary_input_cap(threshold: int) -> int:
+    """Characters of older conversation sent to be summarized: about three quarters of the
+    threshold in tokens, so the summary request itself fits a small window."""
+    return max(2_000, min(_SUMMARY_INPUT_CAP, int(threshold) * 3))
+
+
 def maybe_compact(session, cfg, cancel_event: Optional[threading.Event] = None) -> bool:
-    """Before a model request, compact when the context estimate exceeds ``cfg.compact_at``.
+    """Before a model request, compact when the context estimate exceeds the session's threshold
+    (:func:`compact_threshold`: the model's window, or ``SCOOT_COMPACT_AT``).
 
     Unlike ``/compact`` (which collapses the whole conversation), this keeps the most recent user turn
     verbatim and summarizes only what came before it, and it bounds the text sent for summarization so
     the summarization call itself cannot overflow the context. Best-effort: on any error nothing
     changes and the turn proceeds. Returns True when it compacted.
     """
-    threshold = int(getattr(cfg, "compact_at", 100_000) or 100_000)
+    threshold = compact_threshold(session, cfg, cancel_event=cancel_event)
     msgs = getattr(session, "messages", None) or []
     if not msgs or estimate_context_tokens(session) <= threshold:
         return False
@@ -74,7 +88,7 @@ def maybe_compact(session, cfg, cancel_event: Optional[threading.Event] = None) 
     older, recent = msgs[:tail_start], msgs[tail_start:]
     if not older:
         return False  # only one turn present; nothing older to summarize
-    conversation = _render_conversation(older)[:_SUMMARY_INPUT_CAP]
+    conversation = _render_conversation(older)[:_summary_input_cap(threshold)]
     try:
         result = session.provider.chat(
             [{"role": "system", "content": _COMPACT_SYSTEM}, {"role": "user", "content": conversation}],

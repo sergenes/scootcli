@@ -26,7 +26,7 @@ from .config import Config
 from .keys import InterruptibleSection
 from .lineeditor import LineEditor
 from . import logo
-from .panel import StatusBar, build_status_text
+from .panel import StatusBar, bar_width, build_status_text
 from .prompts import CHAT_SYSTEM_PROMPT
 from .rendering import color, eprint, redact, strip_controls
 from .status import Status
@@ -675,6 +675,7 @@ class Repl:
             layout=self._dock_layout, on_reflow=self._reflow_dock,
             completer=self._command_names, resize=self.resize,
             path_entries=self._path_entries,
+            on_idle=self._branch_changed, idle_seconds=getattr(config, "branch_refresh", 10),
         )
         self.session.status_bar = self.bar  # let the /panel command reach it
         from .hooks import Hooks
@@ -684,6 +685,7 @@ class Repl:
         self.session.dock = self.dock  # surfaced in /status
         self.session.redraw_home = self._redraw_home  # let commands clear+reprint the header (e.g. /reset)
         self._user = None  # cached signed-in user label for the status bar
+        self._bar_branch = ""  # the Git branch the bar last showed (the idle check compares against it)
         self._seed_history()  # recover ↑-key recall from a resumed conversation
 
     def _command_names(self):
@@ -910,16 +912,30 @@ class Repl:
 
         try:
             with paint_lock:  # serialize with a SIGWINCH repaint now that this also fires mid-turn
+                self._branch_changed()  # the repaint below shows the current branch: note it
                 self._user = self._auth_user()
-                self.bar.render(build_status_text(self.session, self._user))
+                self.bar.render(build_status_text(self.session, self._user, bar_width()))
         except Exception:
             pass  # the bar must never break the REPL
+
+    def _branch_changed(self) -> bool:
+        """Idle check from the editor: True when the Git branch is not the one the bar shows (a
+        checkout in another shell). The editor then redraws the bar around the input."""
+        from . import gitinfo
+
+        try:
+            now = gitinfo.branch(self.session.config.root)
+        except Exception:
+            return False
+        changed = now != self._bar_branch
+        self._bar_branch = now
+        return changed
 
     def _reflow_dock(self) -> None:
         """Called by the editor when the wrapping input grows/shrinks: re-establish the region and
         redraw the frame for the new height (without touching the editor's cursor save slot)."""
         try:
-            self.bar.set_text(build_status_text(self.session, self._user))  # refresh text (no output)
+            self.bar.set_text(build_status_text(self.session, self._user, bar_width()))  # refresh text (no output)
             self.bar.reflow()  # re-establish region + redraw frame; no DECSC/DECRC (editor owns it)
         except Exception:
             pass  # never let a redraw break the input loop
@@ -949,7 +965,7 @@ class Repl:
         if not self.bar.enabled:
             return
         with paint_lock:
-            text = build_status_text(self.session, self._user)
+            text = build_status_text(self.session, self._user, bar_width())
             pos = keys.query_cursor()
             if pos is None or self._dock_layout is None:
                 self.bar.render(text)
@@ -983,7 +999,7 @@ class Repl:
         sys.stdout.flush()
         self._banner(note=note)
         try:
-            self.bar.render(build_status_text(self.session, self._user))
+            self.bar.render(build_status_text(self.session, self._user, bar_width()))
         except Exception:
             pass
 
@@ -992,7 +1008,9 @@ class Repl:
         cfg = self.session.config
         where = (self.session.active_model if getattr(self.session, "provider_ready", True)
                  else "no provider set up yet")
-        lines = [f"{where} · root: {logo.tilde(cfg.root)}"]
+        from . import gitinfo
+
+        lines = [f"{where} · root: {logo.tilde(cfg.root)}{gitinfo.label(cfg.root, 40)}"]
         if note:
             lines.append(note)
         elif self.session.resumed:
@@ -1117,14 +1135,15 @@ class Repl:
     def _maybe_autocompact(self) -> None:
         """Summarize automatically when the context grows past the configured threshold."""
         from .activity import activity
-        from .context import compact, estimate_context_tokens
+        from .context import compact, compact_threshold, estimate_context_tokens
         from .errors import ScootError, Interrupted
 
         session = self.session
         tokens = estimate_context_tokens(session)
-        if not tokens or tokens <= session.config.compact_at:
+        limit = compact_threshold(session, lookup=False) if tokens else 0
+        if not tokens or tokens <= limit:
             return
-        print(color(f"context ~{tokens} tokens > {session.config.compact_at}; auto-compacting…", "gray"))
+        print(color(f"context ~{tokens} tokens > {limit}; auto-compacting…", "gray"))
         try:
             with activity("auto-compacting…") as cancel:
                 compact(session, cancel)

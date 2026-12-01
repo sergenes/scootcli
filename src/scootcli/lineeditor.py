@@ -71,6 +71,7 @@ _KILL_TO_END = "KILL_EOL"    # Ctrl-K
 _KILL_WORD = "KILL_WORD"     # Ctrl-W
 _PASTE_START = "PASTE_START"  # ESC[200~ — begin a bracketed-paste payload
 _RESIZE = "RESIZE"           # the terminal changed size (ResizeWatcher wake-up)
+_IDLE = "IDLE"               # the prompt was quiet for ``idle_seconds`` (a chance to refresh the bar)
 _CURSOR = "cursor"           # ("cursor", row, col): the terminal's answer to ESC[6n
 _PASTE = "paste"             # ("paste", text): a bracketed-paste payload
 
@@ -412,7 +413,7 @@ class LineEditor:
     CURSOR_REPORT_TIMEOUT = 0.15
 
     def __init__(self, enabled: bool = True, on_copy=None, layout=None, on_reflow=None, completer=None,
-                 resize=None, path_entries=None):
+                 resize=None, path_entries=None, on_idle=None, idle_seconds: float = 0):
         self.enabled = bool(enabled) and _HAVE_TERMIOS and sys.stdin.isatty() and sys.stdout.isatty()
         self.history: list = []  # submitted lines, oldest→newest (↑/↓ recall)
         self.on_copy = on_copy   # zero-arg callback for Ctrl-S (copies + prints its own feedback)
@@ -420,6 +421,8 @@ class LineEditor:
         self.on_reflow = on_reflow  # called after layout.input_rows changes (re-establish region+frame)
         self.completer = completer  # zero-arg callable → iterable of slash-command names (no leading /)
         self.path_entries = path_entries  # directory text → (name, is_dir) pairs, for path completion
+        self.on_idle = on_idle   # zero-arg callable, True when the bar is stale (the Git branch moved)
+        self.idle_seconds = max(0.0, float(idle_seconds or 0))  # how long a quiet prompt waits; 0 = never
         self.resize = resize     # ResizeWatcher: wakes the read loop on SIGWINCH (None = poll on keys)
         self.active = False      # True while readline owns the terminal (the Repl's resize hook checks)
         self._drawn_rows = 1     # visual input-height currently on screen (drives clear-on-shrink)
@@ -472,6 +475,9 @@ class LineEditor:
                     break
                 if key == _RESIZE:  # the terminal changed size: repaint everything at the new geometry
                     self._repaint(prompt, state)
+                    continue
+                if key == _IDLE:  # nothing typed for a while: redraw the bar only if it went stale
+                    self._idle(prompt, state)
                     continue
                 if isinstance(key, tuple) and key[0] == _CURSOR:  # a late cursor report
                     if self._note_cursor(key) == "anchor" and self._anchor_below_region():
@@ -544,7 +550,7 @@ class LineEditor:
 
     def _read_key(self):
         """Read one logical key: a decoded char, an ESC-sequence token, a ``("paste", text)`` or
-        ``("cursor", row, col)`` event, ``RESIZE`` when the terminal changed size, or ``None`` on EOF.
+        ``("cursor", row, col)`` event, ``RESIZE`` when the terminal changed size, ``IDLE`` after a quiet ``idle_seconds``, or ``None`` on EOF.
 
         Reads straight from the raw fd via ``os.read`` (not ``sys.stdin``) so escape sequences aren't
         stranded in Python's stream buffer where ``select`` can't see them. With a resize watcher the
@@ -552,8 +558,11 @@ class LineEditor:
         """
         fd = sys.stdin.fileno()
         wake = self.resize.fd if self.resize is not None else -1
-        while wake >= 0:
-            ready, _, _ = select.select([fd, wake], [], [])
+        idle = self.idle_seconds if self.on_idle is not None and self.idle_seconds > 0 else None
+        while wake >= 0 or idle is not None:
+            ready, _, _ = select.select([fd] + ([wake] if wake >= 0 else []), [], [], idle)
+            if not ready:
+                return _IDLE
             if wake in ready and self.resize.take():
                 return _RESIZE
             if fd in ready:
@@ -706,6 +715,17 @@ class LineEditor:
             # Raw mode: the callback's newline moved down without returning to the first column.
             sys.stdout.write("\r\0337")  # CR, then DECSC: re-save for the next scroll-region write
             self._request_cursor("anchor")  # the feedback moved the anchor: learn its new row
+
+    def _idle(self, prompt: str, state: EditorState) -> None:
+        """A quiet prompt timed out. When the idle check says the bar is stale, redraw the frame
+        (``on_reflow`` leaves the editor's saved cursor alone) and put the caret back; else nothing."""
+        try:
+            stale = bool(self.on_idle()) if self.on_idle is not None else False
+        except Exception:
+            stale = False
+        if stale and self.on_reflow is not None:
+            self.on_reflow()
+            self._render(prompt, state)
 
     def _show_listing(self, names) -> None:
         """Print completion matches into the scroll region, the way the copy feedback is printed.

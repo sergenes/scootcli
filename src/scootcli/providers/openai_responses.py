@@ -208,6 +208,31 @@ class _StreamState:
 class OpenAIResponsesProvider(BaseProvider):
     wire = "openai_responses"
 
+    # ── context window (Ollama) ──────────────────────────────────────────────────
+    # The OpenAI-style API says nothing about windows. Ollama's own API does: ``/api/ps`` gives the
+    # context length a loaded model really runs with, ``/api/show`` a ``num_ctx`` the model sets.
+    def _native(self, method: str, path: str, payload, cancel_event):
+        root = self.spec.base_url.rstrip("/")
+        if root.endswith("/v1"):
+            root = root[: -len("/v1")]
+        status, body = self.transport.request(method, root + path, self._auth_token(), body=payload,
+                                              cancel_event=cancel_event)
+        return decode_json(status, body) if status == 200 else None
+
+    def _live_input_budget(self, bare: str, cancel_event) -> Optional[int]:
+        if self.name != "ollama":
+            return None
+        from .. import contextwindow
+
+        window = contextwindow.split_ollama_models(self._native("GET", "/api/ps", None, cancel_event), bare)
+        if window is None:
+            window = contextwindow.num_ctx_parameter(self._native("POST", "/api/show", {"model": bare}, cancel_event))
+        return None if window is None else window - contextwindow.reply_reserve(window, 4096)
+
+    def _remember_unknown_budget(self, bare: str) -> bool:
+        # A model Ollama has not loaded yet reports no window; ask again once it has.
+        return self.name != "ollama"
+
     def _payload(self, req: ChatRequest, stream: bool) -> dict:
         instructions, items = translate_messages(req.messages, self.qualified(req.model))
         payload: dict = {"model": req.model, "input": items, "store": False, "stream": stream}

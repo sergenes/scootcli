@@ -203,6 +203,7 @@ class BaseProvider:
         self.config = config
         self.transport = transport or make_transport(config)
         self._api_key = api_key
+        self._budgets: dict = {}  # bare model -> input budget in tokens (None: asked, not reported)
 
     # ── identity ────────────────────────────────────────────────────────────────
     @property
@@ -245,6 +246,41 @@ class BaseProvider:
         status, body = self._http("GET", "/models", None, cancel_event)
         return self._parse_models(decode_json(status, body))
 
+    # ── context window ───────────────────────────────────────────────────────────
+    def input_budget(self, model: Optional[str], lookup: bool = True, cancel_event=None) -> Optional[int]:
+        """Tokens of prompt ``model`` accepts, the reply's room taken off, or ``None`` when unknown.
+
+        A live answer from the provider comes first and is remembered; ``lookup=False`` never makes a
+        request. The built-in table (:data:`scootcli.contextwindow.INPUT_BUDGETS`) is the fallback.
+        """
+        from .. import contextwindow
+
+        bare = self.bare_model(model) or ""
+        if not bare:
+            return None
+        if bare in self._budgets:
+            live = self._budgets[bare]
+        elif lookup:
+            try:
+                live = self._live_input_budget(bare, cancel_event)
+            except Interrupted:
+                raise
+            except Exception:
+                live = None
+            if live is not None or self._remember_unknown_budget(bare):
+                self._budgets[bare] = live
+        else:
+            live = None
+        return live or contextwindow.table_budget(self.name, bare)
+
+    def _live_input_budget(self, bare: str, cancel_event) -> Optional[int]:
+        """Ask the provider for ``bare``'s input budget. The default has nothing to ask."""
+        return None
+
+    def _remember_unknown_budget(self, bare: str) -> bool:
+        """Whether a failed lookup is final for this session (so it is not repeated on every call)."""
+        return True
+
     # ── adapter hooks ────────────────────────────────────────────────────────────
     def _complete(self, req: ChatRequest) -> ChatResult:
         raise NotImplementedError
@@ -261,8 +297,17 @@ class BaseProvider:
                 continue
             mid = row.get("id") or row.get("name")
             if mid:
+                self._note_listed_budget(mid, row)
                 out.append(ModelInfo(id=qualify(self.name, mid), provider=self.name, name=mid, raw=row))
         return out
+
+    def _note_listed_budget(self, mid: str, row: dict) -> None:
+        """Keep the window a model listing states for ``mid`` (Groq and others list one per model)."""
+        from .. import contextwindow
+
+        budget = contextwindow.budget_from_record(row)
+        if budget:
+            self._budgets[mid] = budget
 
     # ── request assembly ─────────────────────────────────────────────────────────
     def _request(self, messages, model, tools, tool_choice, temperature, max_tokens, cancel_event,

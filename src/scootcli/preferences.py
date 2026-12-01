@@ -176,3 +176,16 @@ def set_logo(on: Optional[bool]) -> None:
     """Persist the mascot toggle (``None`` forgets it → back to the default)."""
     save_preference("logo", on)
 
+
+# ── effort preference ───────────────────────────────────────────────────────────
+def get_effort() -> Optional[str]:
+    """The effort chosen with ``/effort`` (``""`` for off), or ``None`` when nothing is saved."""
+    value = load_preferences().get("effort")
+    if not isinstance(value, str):
+        return None
+    return _config.normalize_effort(value)
+
+
+def set_effort(value: Optional[str]) -> None:
+    """Persist the ``/effort`` choice; ``""`` is saved as ``off``, ``None`` forgets it."""
+    save_preference("effort", None if value is None else (value or "off"))

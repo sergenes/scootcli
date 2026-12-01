@@ -23,6 +23,8 @@ Models are addressed as `provider/model`.
   - `images.py` / `vision.py`: image path detection, encoding, and description through the provider layer.
   - `sessions.py` / `context.py` / `project.py` / `worktree.py` / `workspace.py` / `clipboard.py`: persistence, compaction, `/init`, worktrees, repo map, clipboard.
   - `diagnostics.py`: the latest error per session, metadata only, behind `/error`.
+  - `contextwindow.py`: each model's input budget and the compaction threshold that follows from it; providers report windows through `input_budget`.
+  - `gitinfo.py`: the Git branch read from `.git/HEAD` (no subprocess), for the bar and the banner.
   - `pathpolicy.py`: the one list of what `search`, the workspace map, `/init`, and Tab completion skip (noise, secret-bearing files, symlinks); add a name there, never in a caller.
   - `commands/`: slash commands (drop-in registry).
   - `tools/`: `read_file`, `list_dir`, `search`, `write_file`, `edit_file`, `run_shell`, `update_plan`, and the opt-in `web_search` (SearXNG, only when `SCOOT_SEARCH_URL` is set) (drop-in registry, path-sandboxed).
@@ -52,4 +54,5 @@ Run without installing: `PYTHONPATH=src python3 -m scootcli`.
 - Keys: `OPENAI_API_KEY` in the environment or `~/.config/scoot/.env`, or `scoot auth set openai`. Ollama needs none.
 - Only `SCOOT_*`, provider key variables, and `HTTPS_PROXY`/`NO_PROXY` are imported from `.env` files.
 - Sessions auto-save to `~/.local/state/scoot/sessions/` (owner-only, redacted) through each turn, not only at its end; `SCOOT_STATE_DIR` overrides the location.
+- Compaction follows the active model's context window (80% of it, 200,000 tokens at most); `SCOOT_COMPACT_AT` overrides.
 - Default model is the default provider's preferred one (`gpt-5.3-codex` on OpenAI); `SCOOT_MODEL=auto` opts into the per-turn heuristic.

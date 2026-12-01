@@ -186,20 +186,26 @@ The path policy comes first: the search change and Tab completion both use it.
 The status bar and the model settings, in a new `gitinfo.py`, `panel.py`, `lineeditor.py`, `commands/effort.py`, and `config.py`.
 Both bar segments change `build_status_text`, so the bar's width budget is settled once.
 
-- [ ] **Git branch in the status bar and banner.**
+- [x] **Git branch in the status bar and banner.**
   `⌂ folder (branch)·id` and `root: … (branch)`.
   Read `.git/HEAD` directly (no subprocess, follow worktree `gitdir:` files), refresh on every bar repaint so shell checkouts and `/worktree` show up, `@<sha7>` when detached, omitted outside Git, long names middle-truncated.
-- [ ] **Idle branch refresh.**
+- [x] **Idle branch refresh.**
   The line editor wakes on a `select` timeout (10 s by default, a setting, `0` turns it off) and repaints the bar only when the branch changed, without disturbing the caret or the input.
   Click-to-refresh through mouse reporting is not planned: it disables the terminal's native text selection.
-- [ ] **`/effort` command with a bar indicator.**
+- [x] **`/effort` command with a bar indicator.**
   `SCOOT_EFFORT` is environment-only today.
   A live `/effort low|medium|high|xhigh|off` updates the running config and is saved as a preference; an explicit `SCOOT_EFFORT` still wins.
   A short letter beside the model in the bar, hidden for models that take no effort.
-- [ ] **Larger default budgets.**
+  Done: the letter is the effort the model is really sent, and `off` is accepted by the variable and the flag too.
+- [x] **Larger default budgets.**
   Decide whether to raise `SCOOT_MAX_STEPS` from 50 to 100 and `SCOOT_COMPACT_AT` from 100,000 to 200,000 context tokens, against the default models' windows.
+  Done: steps are 100. The compaction threshold is no longer one number: it follows each model's context window (80% of it, 200,000 at most, under a price step), which also makes small local models compact in time.
+- [x] **Bar width budget:** a narrow terminal drops whole segments, least important first, and shortens the branch before the error goes.
+- [ ] **Released:** merge to `main`, tag `v0.18.0`, upload to PyPI.
 
 ### After 0.18.0
+
+- **OpenAI default model:** OpenAI's model page marks `gpt-5.3-codex`, the default, as deprecated. Check the shutdown date and choose its successor.
 
 Web fetch (`fetch_url`) is the natural next release, since `web_search` returns URLs the agent cannot read yet; it stays in the backlog below until 0.15.0 has had real use.
 

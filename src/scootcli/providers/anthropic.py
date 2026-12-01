@@ -293,6 +293,26 @@ class _StreamState:
 class AnthropicProvider(BaseProvider):
     wire = "anthropic"
 
+    # ── context window ───────────────────────────────────────────────────────────
+    # A model record states the whole window as ``max_input_tokens``; the reply shares it, so the
+    # room this adapter asks for by default is taken off.
+    def _budget_from(self, row) -> Optional[int]:
+        from .. import contextwindow
+
+        window = row.get("max_input_tokens") if isinstance(row, dict) else None
+        if not isinstance(window, int) or isinstance(window, bool) or window <= 0:
+            return None
+        return window - contextwindow.reply_reserve(window, DEFAULT_MAX_TOKENS)
+
+    def _note_listed_budget(self, mid: str, row: dict) -> None:
+        budget = self._budget_from(row)
+        if budget:
+            self._budgets[mid] = budget
+
+    def _live_input_budget(self, bare: str, cancel_event) -> Optional[int]:
+        status, body = self._http("GET", f"/models/{bare}", None, cancel_event)
+        return self._budget_from(decode_json(status, body))
+
     # ── auth + headers ────────────────────────────────────────────────────────────
     def _auth_token(self) -> str:
         self._auth()  # raises the same "no API key" error as the other providers

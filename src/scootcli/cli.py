@@ -40,8 +40,8 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Ask PyPI whether a newer scoot exists, print both versions, and exit.")
     parser.add_argument("--model", help="Model as provider/model (e.g. openai/gpt-5.3-codex), 'default', or 'auto'.")
     parser.add_argument("--provider", help="Default provider (openai, ollama, ...) for bare model names.")
-    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh"],
-                        help="Reasoning effort for models that support it (default medium).")
+    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "off"],
+                        help="Reasoning effort for models that support it (default medium; off sends none).")
     parser.add_argument("--proxy", help="HTTPS proxy URL.")
     parser.add_argument("--root", help="Workspace root directory.")
     parser.add_argument("--approval", choices=["always", "auto-read", "auto-edits", "yolo"],
