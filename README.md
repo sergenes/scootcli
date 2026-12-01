@@ -125,7 +125,9 @@ The optional `classifier` asks a small model one question per turn ("simple, cod
 Expect it to be rough with a 3B local model: on a hand-labelled set of seven prompts, `llama3.2` and `qwen2.5` each got four right, mostly confusing "coding" with "hard".
 The rules are deterministic, so put the decisions you care about there, and if you want a better judge, name a cheap hosted model as the classifier (`openai/gpt-5-mini`), which costs a few hundred tokens per turn.
 `/route` shows the rules in force and why the current model was picked; `/status` shows tokens, cached tokens, and cost per model, from the list prices in `pricing.py` (stamped with the date they were last checked; unknown models show `?`).
-`SCOOT_EFFORT` (`low` | `medium` | `high` | `xhigh`, default `medium`) sets the reasoning effort for models that take it, on both OpenAI and Anthropic.
+`SCOOT_EFFORT` (`low` | `medium` | `high` | `xhigh` | `off`, default `medium`) sets the reasoning effort for models that take it, on both OpenAI and Anthropic.
+`/effort high` changes it in a running session and saves the choice for the next launch; `SCOOT_EFFORT` or `--effort`, when set, still decide at launch.
+The status bar shows the effort as a letter after the model (`·h`), and nothing for a model that takes none.
 On Claude Opus 5 the server-side refusal fallback is requested by default, so a declined request is retried on another Claude model inside the same call; `SCOOT_ANTHROPIC_FALLBACKS=0` turns that off.
 
 A note on how this is built: scoot speaks the OpenAI chat format internally and translates at the edge.
@@ -152,7 +154,8 @@ The most useful settings (see [`.env.example`](./.env.example) for all of them):
 | `SCOOT_MODEL` | `default`, `auto`, or `provider/model`; overrides the saved per-folder and global choices | `default` |
 | `SCOOT_EFFORT` | reasoning effort | `medium` |
 | `SCOOT_APPROVAL` | `always` · `auto-read` · `auto-edits` · `yolo` | `yolo` |
-| `SCOOT_MAX_STEPS` | tool-call steps per turn before asking to continue | `50` |
+| `SCOOT_MAX_STEPS` | tool-call steps per turn before asking to continue | `100` |
+| `SCOOT_COMPACT_AT` | tokens of context that trigger compaction | follows the model's window |
 | `SCOOT_OLLAMA_BASE_URL` | where Ollama listens | `http://localhost:11434/v1` |
 | `SCOOT_SEARCH_URL` | your SearXNG instance; turns `web_search` on | off |
 | `HTTPS_PROXY` | proxy for hosted providers; localhost is never proxied | |
@@ -190,7 +193,7 @@ scoot --no-panel --no-dock           # plain prompt, no status bar (also what yo
 /route     how auto picks a model
 /sessions  list saved sessions      /resume    resume a saved session ([id])
 /forget    delete session(s)        /panel     toggle the bottom status bar
-/error     this session's last error
+/error     this session's last error /effort    reasoning effort (low|medium|high|xhigh|off)
 /verbosity feed detail (full|compact|quiet)
 /c         copy last answer (Ctrl-S) /exit      quit (also Ctrl-C)
 ```

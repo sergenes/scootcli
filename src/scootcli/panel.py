@@ -60,15 +60,44 @@ class DockLayout:
         return rows
 
 
-def build_status_text(session, user: Optional[str] = None) -> str:
-    """Compose the status-bar text from the live session (pure; unit-testable)."""
+SEPARATOR = "  │  "
+
+# How the bar is made to fit a narrow terminal, one step at a time until it does: a name drops that
+# segment, a number shortens the branch to that many characters (0 removes it). The face, the folder,
+# the model, the approval mode, and the context share always stay.
+_FIT_STEPS = ("update", "messages", "user", "spent", "tools", 12, "plan", "worktree", "error", 6, 0)
+
+
+def bar_width() -> int:
+    """The columns the bar's text may use: the terminal width less the bar's one-space margins."""
+    return max(1, shutil.get_terminal_size((80, 24)).columns - 2)
+
+
+def _effort_mark(session, model: str) -> str:
+    """``·h`` and the like beside the model: the effort it is asked for, nothing when it takes none."""
+    try:
+        from .providers.registry import effective_effort
+
+        effort = effective_effort(session.config, model)
+    except Exception:
+        return ""
+    return f"·{effort[0]}" if effort else ""
+
+
+def status_segments(session, user: Optional[str] = None) -> "list[tuple[str, str]]":
+    """The bar as ``(key, text)`` pairs in display order (pure; unit-testable)."""
     import os
 
-    folder = os.path.basename(str(session.config.root).rstrip("/")) or str(session.config.root)
+    from . import gitinfo
+
+    root = session.config.root
+    folder = os.path.basename(str(root).rstrip("/")) or str(root)
     short_id = session.id.split("-")[-1] if getattr(session, "id", "") else "?"
     model = session.active_model or session.resolved_model()
+    mark = _effort_mark(session, model)
     if session.model.lower() == "auto":
         model += " (auto)"
+    model += mark
     if not getattr(session, "provider_ready", True):
         model = "none · run /auth"
         user = "not set up"
@@ -81,45 +110,95 @@ def build_status_text(session, user: Optional[str] = None) -> str:
             ctx = estimate_messages_tokens(getattr(session, "messages", None))
         except Exception:
             ctx = 0
-    # Context as a share of the auto-compact threshold — a heads-up that a /compact is coming. Warn
+    # Context as a share of the auto-compact threshold: a heads-up that a /compact is coming. Warn
     # (△) once we cross 80% so the user can /compact on their own terms first.
-    limit = int(getattr(getattr(session, "config", None), "compact_at", 0) or 0)
+    try:
+        from .context import compact_threshold
+
+        limit = compact_threshold(session, lookup=False)  # no request from a repaint
+    except Exception:
+        limit = 0
     ctx_seg = f"▤ ctx {_fmt_tokens(ctx)}"
     if limit > 0:
         pct = min(999, int(round(ctx * 100 / limit)))
         ctx_seg = f"{'△' if pct >= 80 else '▤'} ctx {_fmt_tokens(ctx)} ({pct}%)"
-    ctx_seg += f" · Σ {_fmt_tokens(spent)} tok"
+    try:
+        branch = gitinfo.label(root)
+    except Exception:
+        branch = ""
     segments = [
-        f"⏻ {user}" if user else "⏻ signed in",
-        f"⌂ {folder}·{short_id}",
-        f"⚙ {model}",
-        f"◈ {session.approval_mode}",
-        ctx_seg,
+        ("user", f"⏻ {user}" if user else "⏻ signed in"),
+        ("folder", f"⌂ {folder}{branch}·{short_id}"),
+        ("model", f"⚙ {model}"),
+        ("approval", f"◈ {session.approval_mode}"),
+        ("context", ctx_seg),
+        ("spent", f"Σ {_fmt_tokens(spent)} tok"),
     ]
     msgs = getattr(session, "messages", None)
     if msgs:
-        segments.append(f"✉ {len(msgs)}")
+        segments.append(("messages", f"✉ {len(msgs)}"))
     tools_run = getattr(session, "turn_tool_calls", 0)
     if tools_run:
-        segments.append(f"⚒ {tools_run}")
+        segments.append(("tools", f"⚒ {tools_run}"))
     if getattr(session, "worktree", None) is not None:
-        segments.append(f"⑂ {session.worktree.branch}")
+        # The branch is beside the folder already; this marks that the session is in a worktree.
+        segments.append(("worktree", "⑂ worktree" if branch else f"⑂ {session.worktree.branch}"))
     plan = getattr(session, "plan", None)
     if plan:
         done = sum(1 for s in plan if s.get("status") == "completed")
-        segments.append(f"◇ {done}/{len(plan)}")
+        segments.append(("plan", f"◇ {done}/{len(plan)}"))
     err = getattr(session, "last_error", None)
     if err:
-        segments.append(f"⚠ {err}")
+        segments.append(("error", f"⚠ {err}"))
     newer = getattr(session, "update_available", "")
     if newer:
-        segments.append(f"⬆ {newer}")
+        segments.append(("update", f"⬆ {newer}"))
     # The mascot's face leads the bar; its eyes follow the turn (idle / thinking / stopped).
     if getattr(getattr(session, "config", None), "logo", True):
         from .logo import face
 
-        segments.insert(0, face(getattr(session, "mascot_state", "idle")))
-    return "  │  ".join(segments)
+        segments.insert(0, ("face", face(getattr(session, "mascot_state", "idle"))))
+    return segments
+
+
+def _join(segments) -> str:
+    """Join the segments; the spend total rides on the context segment with a lighter separator."""
+    parts = []
+    for key, text in segments:
+        if key == "spent" and parts:
+            parts[-1] += f" · {text}"
+        else:
+            parts.append(text)
+    return SEPARATOR.join(parts)
+
+
+def build_status_text(session, user: Optional[str] = None, width: Optional[int] = None) -> str:
+    """Compose the status-bar text from the live session (pure; unit-testable).
+
+    With a ``width`` the text is made to fit by ``_FIT_STEPS``: whole segments are dropped, least
+    important first, and the branch name is shortened, so the bar never ends in half a segment and
+    the essentials are never the part that is cut.
+    """
+    segments = status_segments(session, user)
+    text = _join(segments)
+    if width is None or len(text) <= width:
+        return text
+    from . import gitinfo
+
+    name = gitinfo.branch(session.config.root)
+    shown = gitinfo.label(session.config.root)
+    for step in _FIT_STEPS:
+        if isinstance(step, str):
+            segments = [s for s in segments if s[0] != step]
+        elif name:
+            short = f" ({gitinfo.middle(name, step)})" if step else ""
+            if len(short) < len(shown):
+                segments = [(k, t.replace(shown, short, 1) if k == "folder" else t) for k, t in segments]
+                shown = short
+        text = _join(segments)
+        if len(text) <= width:
+            break
+    return text
 
 
 class StatusBar:

@@ -31,6 +31,8 @@ A model priced by prompt length (Claude Haiku 5.5 above 100000 prompt tokens) is
 `--provider NAME` restricts the list; `--json` returns `{"models": [...], "errors": {...}}`.
 2.7 Each provider's base URL can be overridden with `SCOOT_<PROVIDER>_BASE_URL`.
 2.8 Requests to `openai` carry `reasoning.effort` from `SCOOT_EFFORT` (`low` | `medium` | `high` | `xhigh`, default `medium`) for reasoning models, `store: false`, and no `temperature`; requests to `ollama` carry `temperature` when given and no `reasoning`.
+2.8b `/effort low|medium|high|xhigh|off` changes the effort for the running session from the next model call and saves it in `preferences.json`; `off` sends no effort.
+At launch the order is `--effort`, then `SCOOT_EFFORT`, then the saved choice, then `medium`; `/status` names which one applied and what the active model is sent.
 2.8a Requests to `anthropic` carry `x-api-key` and `anthropic-version` headers, a required `max_tokens` (32000 unless the caller sets one), the system prompt as `system`, tools as `input_schema`, `tool_choice: auto`, top-level `cache_control: ephemeral`, `output_config.effort` from `SCOOT_EFFORT` (capped at `high` on 4.6 models, omitted on Haiku), `thinking: adaptive` only on models where omitting it would disable thinking (Opus 4.6/4.7/4.8, Sonnet 4.6), no sampling parameters, and on Claude Opus 5 and Fable `fallbacks: "default"` with its beta header unless `SCOOT_ANTHROPIC_FALLBACKS=0`.
 2.8b All `tool` results of one step are sent to Anthropic in a single user message; a `stop_reason` of `refusal` becomes an error with a hint rather than an empty answer.
 2.9 Output items a provider returns (for example encrypted reasoning) are stored on the assistant message, tagged with the producing model, and replayed verbatim only when the same model is called again; another model receives a rebuilt message without them.
@@ -58,12 +60,12 @@ Readiness is checked for the provider of the active model, at start and again af
 A project value for one of them is ignored and named in a notice at start (`Config.ignored_project_keys`), so a cloned repository cannot redirect an authenticated request, run code, widen what the tools may touch, or move scoot's files.
 4.4 `.env` lines may carry an `export` prefix and single or double quotes; a variable already set in the environment is never overridden.
 4.5 `/status` shows which `.env` files were read.
-4.6 Settings and their variables: provider `SCOOT_PROVIDER`, model `SCOOT_MODEL`, effort `SCOOT_EFFORT`, approval `SCOOT_APPROVAL`, steps `SCOOT_MAX_STEPS`, compaction threshold `SCOOT_COMPACT_AT`, timeout `SCOOT_TIMEOUT`, root `SCOOT_ROOT`, streaming `SCOOT_STREAM`, panel `SCOOT_PANEL`, dock `SCOOT_DOCK`, resume policy `SCOOT_RESUME`, workspace map `SCOOT_WORKSPACE_CONTEXT`, hidden files `SCOOT_HIDDEN_FILES`, labels `SCOOT_LABELS`, verbosity `SCOOT_VERBOSITY`, images `SCOOT_IMAGES`, vision model `SCOOT_VISION_MODEL`, image size cap `SCOOT_IMAGE_MAX_BYTES`, logo `SCOOT_LOGO`, emoji label `SCOOT_EMOJI`, state directory `SCOOT_STATE_DIR`, config directory `SCOOT_CONFIG_DIR`.
+4.6 Settings and their variables: provider `SCOOT_PROVIDER`, model `SCOOT_MODEL`, effort `SCOOT_EFFORT`, approval `SCOOT_APPROVAL`, steps `SCOOT_MAX_STEPS`, compaction threshold `SCOOT_COMPACT_AT`, timeout `SCOOT_TIMEOUT`, root `SCOOT_ROOT`, streaming `SCOOT_STREAM`, panel `SCOOT_PANEL`, dock `SCOOT_DOCK`, resume policy `SCOOT_RESUME`, workspace map `SCOOT_WORKSPACE_CONTEXT`, hidden files `SCOOT_HIDDEN_FILES`, idle branch check `SCOOT_BRANCH_REFRESH`, labels `SCOOT_LABELS`, verbosity `SCOOT_VERBOSITY`, images `SCOOT_IMAGES`, vision model `SCOOT_VISION_MODEL`, image size cap `SCOOT_IMAGE_MAX_BYTES`, logo `SCOOT_LOGO`, emoji label `SCOOT_EMOJI`, state directory `SCOOT_STATE_DIR`, config directory `SCOOT_CONFIG_DIR`.
 4.7 A model chosen with `/model` and the `/logo on|off` choice persist in `~/.config/scoot/preferences.json`; an explicit flag or variable overrides them for that run.
 
 ## 5. The agent loop
 
-5.1 One user turn runs up to `SCOOT_MAX_STEPS` model calls (default 50).
+5.1 One user turn runs up to `SCOOT_MAX_STEPS` model calls (default 100).
 Each call receives the system prompt, the conversation, and the schemas of all registered tools.
 5.2 If the reply carries tool calls, each is approved (see §7) and executed, its result appended as a `tool` message, and the loop continues; a reply without tool calls ends the turn.
 Every tool call in a reply gets a `tool` message, also when the batch is aborted, interrupted, or cut off (the message says the call was not executed); a saved session missing one is completed on load.
@@ -130,23 +132,36 @@ A commit or merge that fails keeps the worktree, the branch, and the session in 
 
 ## 8. The REPL
 
-8.1 The banner shows the mascot with the version, active model, workspace root, a resume hint or the resumed session, and key hints; `--no-logo` shows a plain box.
+8.1 The banner shows the mascot with the version, active model, workspace root with its Git branch, a resume hint or the resumed session, and key hints; `--no-logo` shows a plain box.
 8.2 Input is a fixed bottom dock with full line editing, history recall, bracketed paste, growth up to six rows for long lines, and Tab completion; without a TTY, a plain prompt is used.
 8.2b Tab on a lone `/word` completes a slash command: one match is inserted, several are extended to their common prefix and listed above the input, and each further Tab inserts the next one.
 Tab on any other word completes a path relative to the workspace root, or an absolute or `~` path: one match is inserted (a directory with a trailing `/`), several are extended to their common prefix and a second Tab lists them, in columns, at most eight rows.
 Dot-entries are offered only once a `.` is typed, and noise directories from the path policy never.
 8.2a The spinner shows the elapsed time after three seconds and, after thirty, a reminder that Ctrl-C forces a stop.
-8.3 The bottom status bar shows the mascot face (eyes: `o o` idle, `> >` thinking, `- -` stopped), the provider serving the active model (or `not set up`), folder and session id, model (or `none · run /auth`), approval mode, context size and its share of the compaction threshold, cumulative tokens, message count, a per-turn executed-tool count, worktree branch, plan progress, and the last error; it repaints during a turn (after each streamed model call and tool run), not only at the prompt.
+8.3 The bottom status bar shows the mascot face (eyes: `o o` idle, `> >` thinking, `- -` stopped), the provider serving the active model (or `not set up`), folder with its Git branch and session id, model with an effort letter (or `none · run /auth`), approval mode, context size and its share of the compaction threshold, cumulative tokens, message count, a per-turn executed-tool count, worktree branch, plan progress, and the last error; it repaints during a turn (after each streamed model call and tool run), not only at the prompt.
+8.3a The branch is read from `.git/HEAD` on every repaint, without running Git: `(name)` after the folder, `(@<sha7>)` when detached, nothing outside Git; a linked worktree's `gitdir:` file is followed, and a name over 24 characters is cut in the middle.
+At a quiet prompt the branch is checked every `SCOOT_BRANCH_REFRESH` seconds (10 by default, `0` never) and the bar is redrawn only when it changed, leaving the input and the caret as they were.
+8.3b The effort letter (`·l`, `·m`, `·h`, `·x`) is the effort the active model is really sent, and is absent when the model takes none or effort is off.
+8.3c When the terminal is narrower than the bar, whole segments are dropped, never cut: first the update notice, message count, provider, cumulative tokens, and tool count, then the branch is shortened to 12 characters, then plan, worktree marker, and error go, then the branch is shortened further and removed.
+The face, folder, model, approval mode, and context share always stay.
 8.4 Turns are labelled `❯` for the user and `🛴 scoot` for the assistant (`⏺ scoot` with `--no-emoji`); the assistant label prints once per turn.
 The user's prompt is echoed as a full-width reverse-video band (one band per line), so it reads as distinct from the answer; reverse video adapts to any terminal theme, the band uses the current width so a resize is reflected on the next prompt, and it degrades to a plain `❯`-guttered line without a TTY, under `NO_COLOR`, or with `--no-labels`.
 8.5 `/verbosity full|compact|quiet` controls whether reasoning narration and tool lines stay in the feed.
 8.6 `/c` or Ctrl-S copies the last answer to the clipboard through `pbcopy`, `wl-copy`, `xclip`, `xsel`, or an OSC-52 escape.
-8.7 Slash commands: `/help`, `/exit`, `/reset`, `/save`, `/status`, `/model`, `/init`, `/compact`, `/approve`, `/yolo`, `/worktree`, `/auth`, `/sessions`, `/resume`, `/forget`, `/panel`, `/verbosity`, `/c`, `/logo`, `/error`.
+8.7 Slash commands: `/help`, `/exit`, `/reset`, `/save`, `/status`, `/model`, `/init`, `/compact`, `/approve`, `/yolo`, `/worktree`, `/auth`, `/sessions`, `/resume`, `/forget`, `/panel`, `/verbosity`, `/c`, `/logo`, `/error`, `/effort`.
 Each is a drop-in module in `commands/`.
 
 ## 9. Context and sessions
 
-9.1 When the context estimate passes `SCOOT_COMPACT_AT` (default 100000 tokens), the conversation is compacted before the next model request in every mode (REPL, headless, one-shot): the most recent user turn is kept verbatim, everything before it is summarized by the model (the summarized text is bounded), and the summary replaces it; `/compact` compacts on demand.
+9.1 When the context estimate passes the compaction threshold (9.1a), the conversation is compacted before the next model request in every mode (REPL, headless, one-shot): the most recent user turn is kept verbatim, everything before it is summarized by the model (the summarized text is bounded), and the summary replaces it; `/compact` compacts on demand.
+9.1a The compaction threshold follows the model in use and is worked out again whenever the model changes.
+The model's input budget is its context window less the room kept for the reply: Anthropic's model record is asked once per model, Ollama is asked for the context length the loaded model really runs with (or a `num_ctx` the model sets), a window stated in a model listing is used, and a built-in table covers providers that report none (OpenAI).
+The threshold is 80% of that budget, at most 200000 tokens, and at most the prompt size above which the model costs more per token (Claude Haiku 5.5: 100000).
+A model whose window is not known compacts at 100000.
+`SCOOT_COMPACT_AT=<tokens>` replaces that with a number of the user's own, still held to 95% of the model's budget so it cannot overflow a small model; unset, `0`, or `auto` follows the model.
+The text sent to be summarized is bounded by the threshold, so the summary request fits the same window.
+`/status` shows the threshold and what set it; the status bar's context share is measured against it and never makes a request.
+An Ollama model that has not been loaded yet reports no window, so a long resumed session can overflow on its first call there; from the second call on the window is known.
 9.2 The session is saved to `~/.local/state/scoot/sessions/<id>.json` (mode `0600`), keyed by workspace root, with secrets redacted; the 20 most recent sessions are kept.
 It is saved at the start of a turn (the prompt, before any work), after each model reply (and so before a proposed tool batch runs), after each tool result, and on every exit from a turn, including an error and Ctrl-C, in the REPL, headless mode, and one-shot runs.
 A reply that failed mid-stream is not saved; a prompt sent while no provider is set up is not saved until something answers.

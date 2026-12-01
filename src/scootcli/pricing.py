@@ -81,6 +81,16 @@ def _long_prompt_price(model: str, prompt: int) -> Optional[Tuple[float, float, 
     return None
 
 
+def long_prompt_limit(model: str) -> Optional[int]:
+    """The prompt size above which ``model`` is billed at a higher rate, or ``None`` when it has no
+    such step. Compaction stays under it (see :mod:`scootcli.contextwindow`)."""
+    name = (model or "").split("/", 1)[-1].lower()
+    for prefix, limit, _inp, _cached, _out in LONG_PROMPT:
+        if name.startswith(prefix):
+            return int(limit)
+    return None
+
+
 def call_cost(model: str, prompt: int, completion: int, cached: int = 0) -> Optional[float]:
     """USD for one call, at the long-prompt rates when that call's prompt is over the model's limit."""
     p = _long_prompt_price(model, prompt)

@@ -121,7 +121,7 @@ That keeps a project's own secrets out of scoot's process.
 | Effort         | `SCOOT_EFFORT`       | `medium`                                             |
 | Proxy          | `HTTPS_PROXY`        | none (localhost and `NO_PROXY` hosts never proxied)  |
 | Request timeout| `SCOOT_TIMEOUT`      | `120`                                                |
-| Max agent steps| `SCOOT_MAX_STEPS`    | `50`                                                 |
+| Max agent steps| `SCOOT_MAX_STEPS`    | `100`                                                |
 | Approval mode  | `SCOOT_APPROVAL`     | `yolo`                                               |
 | Workspace root | `SCOOT_ROOT`         | current working directory                            |
 | Base URLs      | `SCOOT_<PROVIDER>_BASE_URL` | the registry row's default                    |

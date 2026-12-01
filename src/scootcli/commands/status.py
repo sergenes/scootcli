@@ -17,6 +17,45 @@ def _model_origin(session) -> str:
     return f"  (from {_ORIGINS[src]})" if src in _ORIGINS else ""
 
 
+def _compacts_at(session) -> str:
+    """The compaction threshold for the active model, and what set it."""
+    try:
+        from ..contextwindow import describe, threshold
+
+        tokens, reason = describe(threshold(session))
+    except Exception:
+        return "?"
+    return f"{tokens} tokens  ({reason})"
+
+
+def _branch(root) -> str:
+    from .. import gitinfo
+
+    return gitinfo.branch(root) or "none (not a Git checkout)"
+
+
+_EFFORT_ORIGINS = {"flag": "--effort", "env": "SCOOT_EFFORT", "saved": "saved with /effort", "default": "the default"}
+
+
+def _effort_row(session) -> str:
+    """The configured effort, where it came from, and what the active model does with it."""
+    cfg = session.config
+    wanted = getattr(cfg, "effort", "medium") or "off"
+    src = _EFFORT_ORIGINS.get(getattr(cfg, "effort_source", ""), "")
+    row = wanted + (f"  (from {src})" if src else "")
+    if wanted == "off":
+        return row
+    try:
+        from ..providers.registry import effective_effort
+
+        sent = effective_effort(cfg, session.active_model)
+    except Exception:
+        return row
+    if not sent:
+        return row + "  · this model takes none"
+    return row + (f"  · sent as {sent}" if sent != wanted else "")
+
+
 def _run(session, args: str):
     cfg = session.config
     try:
@@ -32,11 +71,12 @@ def _run(session, args: str):
         ("provider", provider_row),
         ("model", session.active_model + ("  (auto)" if session.model.lower() == "auto" else "")
          + _model_origin(session)),
-        ("effort", getattr(cfg, "effort", "medium")),
+        ("effort", _effort_row(session)),
         ("env files", ", ".join(getattr(cfg, "env_files", ()) or ()) or "none"),
         ("update", (f"{session.update_available} available: pipx upgrade scootcli"
                     if getattr(session, "update_available", "") else "none known (scoot --check-update, or SCOOT_UPDATE_CHECK=1)")),
         ("root", str(cfg.root)),
+        ("git branch", _branch(cfg.root)),
         ("approval", session.approval_mode),
         ("scope", getattr(session, "scope", None).describe() if getattr(session, "scope", None) else "workspace"),
         ("streaming", "on" if getattr(cfg, "stream", True) else "off"),
@@ -48,6 +88,7 @@ def _run(session, args: str):
         ("feed verbosity", getattr(getattr(session, "ui", None), "verbosity",
                                    getattr(cfg, "verbosity", "full"))),
         ("max steps", str(cfg.max_steps)),
+        ("compacts at", _compacts_at(session)),
         ("turns", str(len(session.messages))),
         ("tokens (session)", f"prompt={session.total_prompt} completion={session.total_completion}"),
         ("tokens (last)", f"prompt={session.last_usage.get('prompt_tokens', '?')} "

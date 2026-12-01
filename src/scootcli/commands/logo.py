@@ -39,10 +39,10 @@ def _run(session, args: str):
     bar = getattr(session, "status_bar", None)
     if bar is not None:
         from ..auth import account_label, auth_source
-        from ..panel import build_status_text
+        from ..panel import bar_width, build_status_text
 
         try:
-            bar.render(build_status_text(session, account_label() or auth_source()))
+            bar.render(build_status_text(session, account_label() or auth_source(), bar_width()))
         except Exception:
             pass
     print(color(f"logo {'on' if on else 'off'} (saved; the banner follows on the next launch).", "gray"))

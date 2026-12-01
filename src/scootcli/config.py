@@ -213,6 +213,50 @@ def _resolve_model_setting(model_env: Optional[str], root=None) -> Tuple[str, st
     return DEFAULT_MODEL_ALIAS, "default"
 
 
+def _compact_at(raw: Optional[str]) -> int:
+    """``SCOOT_COMPACT_AT``: a token count from 1,000 up, or unset / ``0`` / ``auto`` to follow the
+    model's window."""
+    text = (raw or "").strip().lower()
+    if text in ("", "0", "auto"):
+        return 0
+    try:
+        value = int(text)
+    except ValueError:
+        raise ConfigError(f"SCOOT_COMPACT_AT must be an integer or 'auto', got {raw!r}")
+    if not (1_000 <= value <= 100_000_000):
+        raise ConfigError(f"SCOOT_COMPACT_AT must be between 1000 and 100000000, got {value}")
+    return value
+
+
+EFFORTS = ("low", "medium", "high", "xhigh")
+_EFFORT_OFF = ("off", "none", "0", "false", "no")
+
+
+def normalize_effort(value: str) -> Optional[str]:
+    """``low|medium|high|xhigh`` as given, ``""`` for off, ``None`` for anything else."""
+    v = (value or "").strip().lower()
+    if v in _EFFORT_OFF:
+        return ""
+    return v if v in EFFORTS else None
+
+
+def _resolve_effort_setting(effort_env: Optional[str]) -> Tuple[str, str]:
+    """``(effort, source)`` below the ``--effort`` flag: SCOOT_EFFORT → the saved ``/effort`` choice →
+    medium. ``""`` means no effort is sent."""
+    if effort_env is not None and effort_env.strip() != "":
+        v = effort_env.strip().lower()
+        return ("" if v in _EFFORT_OFF else v), "env"
+    try:
+        from .preferences import get_effort
+
+        saved = get_effort()
+        if saved is not None:
+            return saved, "saved"
+    except Exception:
+        pass
+    return "medium", "default"
+
+
 def _resolve_logo_setting(logo_env: Optional[str]) -> bool:
     """Mascot on/off precedence (below the --no-logo flag): SCOOT_LOGO env → saved pref → on."""
     if logo_env is not None and logo_env.strip() != "":
@@ -234,10 +278,12 @@ class Config:
     provider: str = ""  # default provider name; empty → first provider with a key, else ollama
     model: str = DEFAULT_MODEL_ALIAS  # "default" | "auto" | a model id, ideally provider/model
     model_source: str = "default"  # where ``model`` came from: flag | env | folder | everywhere | default
-    effort: str = "medium"  # reasoning effort for models that take it: low | medium | high | xhigh
+    effort: str = "medium"  # reasoning effort for models that take it: low | medium | high | xhigh | "" (off)
+    effort_source: str = "default"  # where ``effort`` came from: flag | env | saved | default
+    branch_refresh: int = 10  # seconds between idle checks of the Git branch at the prompt; 0 = never
     timeout: int = 120
-    max_steps: int = 50
-    compact_at: int = 100000
+    max_steps: int = 100
+    compact_at: int = 0  # tokens of context that trigger compaction; 0 follows the model's window
     approval: str = "yolo"
     root: Path = Path.cwd()
     verbose: bool = False
@@ -290,6 +336,7 @@ class Config:
 
         root = Path(get("SCOOT_ROOT", str(cwd))).resolve()
         model, model_source = _resolve_model_setting(get("SCOOT_MODEL"), root)
+        effort, effort_source = _resolve_effort_setting(get("SCOOT_EFFORT"))
         return cls(
             proxy=get("HTTPS_PROXY") or get("https_proxy") or DEFAULT_PROXY,
             env_files=tuple(str(f) for f in files),
@@ -297,10 +344,12 @@ class Config:
             provider=get("SCOOT_PROVIDER", "").strip().lower(),
             model=model,
             model_source=model_source,
-            effort=get("SCOOT_EFFORT", "medium").strip().lower(),
+            effort=effort,
+            effort_source=effort_source,
+            branch_refresh=_int("SCOOT_BRANCH_REFRESH", 10, 0, 3600),
             timeout=_int("SCOOT_TIMEOUT", 120, 1, 86_400),
-            max_steps=_int("SCOOT_MAX_STEPS", 50, 1, 10_000),
-            compact_at=_int("SCOOT_COMPACT_AT", 100_000, 1_000, 100_000_000),
+            max_steps=_int("SCOOT_MAX_STEPS", 100, 1, 10_000),
+            compact_at=_compact_at(get("SCOOT_COMPACT_AT")),
             approval=get("SCOOT_APPROVAL", "yolo"),
             root=root,
             verbose=_as_bool(get("SCOOT_VERBOSE", "false")),
@@ -330,6 +379,10 @@ class Config:
         clean = {k: v for k, v in kwargs.items() if v is not None}
         if "root" in clean:
             clean["root"] = Path(clean["root"]).resolve()
+        if "effort" in clean:
+            clean.setdefault("effort_source", "flag")
+            if str(clean["effort"]).strip().lower() in _EFFORT_OFF:
+                clean["effort"] = ""
         if "model" in clean:
             clean.setdefault("model_source", "flag")
         elif "root" in clean and self.model_source not in ("flag", "env") and clean["root"] != self.root:

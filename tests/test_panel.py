@@ -87,7 +87,7 @@ def test_statusbar_is_noop_without_tty():
 
 
 def test_max_steps_default_is_raised():
-    assert Config().max_steps == 50
+    assert Config().max_steps == 100
 
 
 def test_reserved_geometry_for_dock():

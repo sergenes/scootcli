@@ -220,9 +220,9 @@ class Agent:
         if callable(taker):
             taker(session)  # a Ctrl-N pressed during the previous activity
         try:
-            from .context import estimate_context_tokens, maybe_compact
+            from .context import compact_threshold, estimate_context_tokens, maybe_compact
 
-            threshold = int(getattr(cfg, "compact_at", 100_000) or 100_000)
+            threshold = compact_threshold(session, cfg, cancel_event=cancel_event)
             if estimate_context_tokens(session) > threshold:  # cheap check; only then spin + summarize
                 with ui.activity("context is large — compacting…", cancel_event):
                     compacted = maybe_compact(session, cfg, cancel_event)

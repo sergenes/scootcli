@@ -15,10 +15,10 @@ def _run(session, args: str):
     on = bar.toggle()
     if on:
         from ..auth import account_label, auth_source
-        from ..panel import build_status_text
+        from ..panel import bar_width, build_status_text
 
         try:
-            bar.render(build_status_text(session, account_label() or auth_source()))
+            bar.render(build_status_text(session, account_label() or auth_source(), bar_width()))
         except Exception:
             pass
     print(color(f"panel {'on' if on else 'off'}.", "gray"))

@@ -209,6 +209,34 @@ def fallback_model(config) -> str:
     return qualify(name, head)
 
 
+def effective_effort(config, model: Optional[str], effort: Optional[str] = None) -> str:
+    """The effort ``model`` will really be asked for: ``""`` when it takes none or effort is off.
+
+    Decided from the registry row and the model name only, so the status bar can ask without
+    building a provider or needing a key.
+    """
+    wanted = (getattr(config, "effort", "") if effort is None else effort) or ""
+    wanted = wanted.strip().lower()
+    if not wanted or not model:
+        return ""
+    try:
+        head, bare = split_model_id(model)
+        spec = get(head or default_provider_name(config))
+    except ScootError:
+        return ""
+    if spec is None:
+        return ""
+    if spec.wire == "anthropic":
+        from .anthropic import effort_param
+
+        return effort_param(bare, wanted) or ""
+    if spec.wire == "openai_responses" and spec.has("reasoning"):
+        from .openai_responses import is_reasoning_model
+
+        return wanted if is_reasoning_model(bare) else ""
+    return ""
+
+
 class ProviderPool:
     """Holds one adapter per provider, built lazily, and dispatches by the ``provider/`` prefix.
 
@@ -222,6 +250,13 @@ class ProviderPool:
         self._transport = transport
         self._providers: Dict[str, BaseProvider] = {}
         self.list_errors: Dict[str, str] = {}
+
+    def reconfigure(self, config) -> None:
+        """Swap in a changed config (it is frozen, so a live setting such as ``/effort`` arrives as
+        a copy) for the pool and every adapter already built."""
+        self.config = config
+        for provider in self._providers.values():
+            provider.config = config
 
     @property
     def default_name(self) -> str:
@@ -244,6 +279,11 @@ class ProviderPool:
             raise ConfigError(f"unknown provider '{head}' in model '{model}'",
                               hint=f"known providers: {', '.join(names())}")
         return self.provider(head), bare
+
+    def input_budget(self, model: Optional[str] = None, lookup: bool = True, cancel_event=None) -> Optional[int]:
+        """Tokens of prompt ``model`` accepts (see :meth:`BaseProvider.input_budget`)."""
+        p, bare = self.for_model(model or self.config.resolve_model())
+        return p.input_budget(bare, lookup=lookup, cancel_event=cancel_event)
 
     def chat(self, messages, model=None, **kwargs) -> ChatResult:
         p, bare = self.for_model(model or self.config.resolve_model())
