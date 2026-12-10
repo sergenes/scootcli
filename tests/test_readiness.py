@@ -157,7 +157,7 @@ def test_status_bar_and_banner_never_show_a_provider_that_is_not_set_up(monkeypa
     assert "not set up" in text and "none · run /auth" in text and "llama3.2" not in text
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-000000000000")
     s.active_model = s.resolved_model()
-    assert s.refresh_readiness() is True and "openai/gpt-5.3-codex" in build_status_text(s, user="openai")
+    assert s.refresh_readiness() is True and "openai/gpt-6.2-sol" in build_status_text(s, user="openai")
 
 
 def test_dead_local_server_hint_names_both_hosted_providers_when_none_is_set_up(monkeypatch, tmp_path):

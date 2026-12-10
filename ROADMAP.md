@@ -203,11 +203,38 @@ Both bar segments change `build_status_text`, so the bar's width budget is settl
 - [x] **Bar width budget:** a narrow terminal drops whole segments, least important first, and shortens the branch before the error goes.
 - [x] **Released:** merged to `main`, tagged `v0.18.0`, and uploaded to PyPI (2026-12-01).
 
-### After 0.18.0
+### 0.18.1: current models
 
-- **OpenAI default model:** OpenAI's model page marks `gpt-5.3-codex`, the default, as deprecated. Check the shutdown date and choose its successor.
+- [x] **OpenAI default model.**
+  OpenAI shuts `gpt-5.3-codex` down on 2027-04-01 (notice of 2026-10-01) and names `gpt-6.2-sol` as the replacement.
+  Done: `gpt-6.2-sol` is the default, checked live with a tool-calling turn at `high` effort; `gpt-5.3-codex` stays in the preferred list until it is gone.
+- [x] **GPT-6 in the tables:** reasoning effort is sent to GPT-5 and every later generation; prices, input budgets, and the 272,000-token price step were re-checked against OpenAI's pages on 2026-12-09.
+- [x] **Installer checksum:** `scripts/build.sh` writes `dist/scoot.pyz.sha256`, the release carries it next to `scoot.pyz`, and `install.sh` refuses a download that does not match.
+- [x] **Released:** merged to `main`, tagged `v0.18.1`, and uploaded to PyPI (2026-12-09).
 
-Web fetch (`fetch_url`) is the natural next release, since `web_search` returns URLs the agent cannot read yet; it stays in the backlog below until 0.15.0 has had real use.
+## Planned: 0.19.0 and 0.20.0
+
+### 0.19.0: reads well
+
+What the answer looks like and how you talk to a running turn.
+
+- [ ] **Markdown rendering of answers.**
+  Answers are printed as raw Markdown today.
+  Render headings, emphasis, inline code, fenced code (verbatim, never wrapped), lists with hanging indents, quotes, tables (raw when too wide), links, and rules, in a stdlib-only `markdown.py`.
+  Streaming renders line by line and holds back only the unfinished line.
+  Sessions, `/copy`, and Ctrl-S keep the raw Markdown; piped output, `--json`, and `NO_COLOR` stay unrendered; one setting turns it off.
+- [ ] **Clickable file links.**
+  A workspace path in an answer (`src/scootcli/repl.py:120`) becomes an OSC 8 hyperlink, only when the file exists under the workspace root and never inside a code fence.
+- [ ] **Type-ahead notes.**
+  Ctrl-N asks for one line at the next model call.
+  Typing while a turn runs should be enough: the draft shows beside the spinner, Enter queues it for the next model call, ESC still interrupts.
+- [ ] **Escape sequences split across streamed chunks:** write the failing test first; fix only if it fails.
+- [ ] **`max` effort:** GPT-6 and GPT-5.6 accept `max`; `/effort` stops at `xhigh`. Add it with a per-model cap, as Anthropic models already have.
+
+### 0.20.0: reads the web
+
+Web fetch (`fetch_url`), since `web_search` returns URLs the agent cannot read yet.
+The design is in the backlog below and in `docs/plans/web-fetch.md`.
 
 ## Later, as configuration rows
 

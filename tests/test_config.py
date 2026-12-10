@@ -172,7 +172,6 @@ def test_global_env_still_sets_base_url_and_proxy(monkeypatch, tmp_path):
 
 # ── 0.10.0: --root decides which project .env is read ───────────────────────────
 def test_root_flag_loads_the_target_projects_env(monkeypatch, tmp_path):
-    import argparse
     from scootcli.cli import _build_parser, _config_from_args
 
     for k in ("SCOOT_MODEL", "SCOOT_EFFORT"):

@@ -79,7 +79,7 @@ A bare name means the default provider, which is the first provider that has a k
 
 | provider | how it is reached | key | default model |
 |---|---|---|---|
-| `openai` | OpenAI Responses API | `OPENAI_API_KEY` | `gpt-5.3-codex` |
+| `openai` | OpenAI Responses API | `OPENAI_API_KEY` | `gpt-6.2-sol` |
 | `ollama` | local Ollama, Responses API | none | `llama3.2` |
 | `anthropic` | Anthropic Messages API | `ANTHROPIC_API_KEY` | `claude-opus-5` |
 | `xai` | xAI (Grok), Chat Completions API | `XAI_API_KEY` | `grok-code-fast-1` |
@@ -88,7 +88,7 @@ A bare name means the default provider, which is the first provider that has a k
 ```bash
 scoot models                         # every configured provider, grouped
 scoot models --provider ollama       # one provider
-scoot --model openai/gpt-5.3-codex "..."
+scoot --model openai/gpt-6.2-sol "..."
 scoot --model auto "..."             # pick a model per prompt from the live list (cheap for trivial, strong for edits)
 ```
 
@@ -108,14 +108,14 @@ Write your own rules in `~/.config/scoot/router.json` (or the file named by `SCO
 {
   "rules": [
     {"when": {"has_images": true},        "use": "anthropic/claude-opus-5"},
-    {"when": {"complex": true},           "use": "openai/gpt-5.3-codex"},
+    {"when": {"complex": true},           "use": "openai/gpt-6.2-sol"},
     {"when": {"est_tokens_over": 60000},  "use": "anthropic/claude-sonnet-5"},
     {"when": {"prompt_matches": "(?i)translate|summari[sz]e"}, "use": "ollama/qwen3"}
   ],
   "default": "ollama/llama3.2",
   "classifier": {
-    "model": "openai/gpt-5-mini",
-    "tiers": {"simple": "ollama/llama3.2", "coding": "openai/gpt-5.3-codex", "hard": "anthropic/claude-opus-5"}
+    "model": "openai/gpt-6-luna",
+    "tiers": {"simple": "ollama/llama3.2", "coding": "openai/gpt-6.2-sol", "hard": "anthropic/claude-opus-5"}
   }
 }
 ```
@@ -123,7 +123,7 @@ Write your own rules in `~/.config/scoot/router.json` (or the file named by `SCO
 Conditions: `complex`, `has_images`, `needs_tools`, `est_tokens_over`, `prompt_matches`.
 The optional `classifier` asks a small model one question per turn ("simple, coding, or hard?") and maps the answer to a tier; it adds a short call, and any failure falls through to the rules.
 Expect it to be rough with a 3B local model: on a hand-labelled set of seven prompts, `llama3.2` and `qwen2.5` each got four right, mostly confusing "coding" with "hard".
-The rules are deterministic, so put the decisions you care about there, and if you want a better judge, name a cheap hosted model as the classifier (`openai/gpt-5-mini`), which costs a few hundred tokens per turn.
+The rules are deterministic, so put the decisions you care about there, and if you want a better judge, name a cheap hosted model as the classifier (`openai/gpt-6-luna`), which costs a few hundred tokens per turn.
 `/route` shows the rules in force and why the current model was picked; `/status` shows tokens, cached tokens, and cost per model, from the list prices in `pricing.py` (stamped with the date they were last checked; unknown models show `?`).
 `SCOOT_EFFORT` (`low` | `medium` | `high` | `xhigh` | `off`, default `medium`) sets the reasoning effort for models that take it, on both OpenAI and Anthropic.
 `/effort high` changes it in a running session and saves the choice for the next launch; `SCOOT_EFFORT` or `--effort`, when set, still decide at launch.
@@ -272,13 +272,14 @@ The bottom row shows the mascot's face (its eyes follow the turn: `o o` idle, `>
 
 ```bash
 pipx install scootcli && pipx ensurepath       # recommended: isolated; ensurepath puts ~/.local/bin on PATH for new shells
-curl -fsSL https://raw.githubusercontent.com/sergenes/scootcli/main/install.sh | bash   # no pipx: puts the zipapp at ~/.local/bin/scoot
+curl -fsSL https://raw.githubusercontent.com/sergenes/scootcli/main/install.sh | bash   # no pipx: checks the download's SHA-256, puts the zipapp at ~/.local/bin/scoot
 pip install scootcli                           # inside a venv, container, or CI job (system Pythons on recent Linux and Homebrew block pip outside a venv)
 curl -LO https://github.com/sergenes/scootcli/releases/latest/download/scoot.pyz && python3 scoot.pyz  # single file, no install
 git clone https://github.com/sergenes/scootcli && cd scootcli && pip install -e .                       # from source
 ```
 
-The install script needs only `curl` and Python 3.9+. `SCOOT_VERSION=v0.2.0` pins a release and `SCOOT_INSTALL_DIR` changes the target; read it before you run it, it is sixty lines.
+The install script needs only `curl` and Python 3.9+. `SCOOT_VERSION=v0.2.0` pins a release and `SCOOT_INSTALL_DIR` changes the target; read it before you run it, it is about a hundred lines.
+It checks the download against the `scoot.pyz.sha256` published with the release and stops on a mismatch.
 ## Upgrade options
 
 Use the same tool you installed with:

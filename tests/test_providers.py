@@ -9,7 +9,6 @@ from scootcli.config import Config
 from scootcli.errors import ConfigError
 from scootcli.providers import ChatResult, ModelInfo, ProviderPool, qualify, registry, split_model_id
 from scootcli.providers.openai_responses import (
-    OpenAIResponsesProvider,
     build_result,
     is_reasoning_model,
     translate_messages,
@@ -42,7 +41,7 @@ def test_builtin_specs_and_default_selection(monkeypatch, tmp_path):
     assert registry.fallback_model(Config()) == "ollama/llama3.2"
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-000000000000")
     assert registry.default_provider_name(Config()) == "openai"
-    assert registry.fallback_model(Config()) == "openai/gpt-5.3-codex"
+    assert registry.fallback_model(Config()) == "openai/gpt-6.2-sol"
     assert registry.default_provider_name(Config().override(provider="ollama")) == "ollama"
 
 
@@ -209,7 +208,7 @@ def test_pool_dispatches_by_prefix_and_default(monkeypatch, tmp_path):
     assert pool.default_name == "openai"
     assert pool.chat([], model="ollama/llama3.2").content == "ollama:llama3.2"
     assert pool.chat([], model="gpt-4.1").content == "openai:gpt-4.1"  # bare → default provider
-    assert pool.chat_stream([], model=None).content == "openai:gpt-5.3-codex"  # auto → fallback
+    assert pool.chat_stream([], model=None).content == "openai:gpt-6.2-sol"  # auto → fallback
     infos = pool.list_models()
     assert [m.id for m in infos] == ["openai/m1"]
     assert "ollama" in pool.list_errors  # a dead local server is reported, not fatal

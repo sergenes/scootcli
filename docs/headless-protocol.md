@@ -5,7 +5,7 @@ Diagnostics go to stderr.
 Protocol version 1.
 Within a major version fields are only added, never renamed or removed, and unknown fields must be ignored by both sides.
 
-Start it the way you would start the REPL, with the same flags: `scoot --headless --root /path/to/repo --model openai/gpt-5.3-codex --approval always`.
+Start it the way you would start the REPL, with the same flags: `scoot --headless --root /path/to/repo --model openai/gpt-6.2-sol --approval always`.
 Sessions, compaction, tools, hooks, and routing behave as in the REPL.
 The status bar, the input dock, and the mascot are off.
 `--continue` and `--resume <id>` load a saved session first.

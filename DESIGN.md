@@ -179,7 +179,7 @@ are no verb subcommands to remember. This mirrors Claude Code / Codex / Cursor.
 ### Session lifecycle
 ```
 $ scoot
-       ╭───╮      scoot 0.1.0 · openai/gpt-5.3-codex · root: ~/proj/foo
+       ╭───╮      scoot 0.1.0 · openai/gpt-6.2-sol · root: ~/proj/foo
        │o o│      type a prompt · /help · esc to interrupt · ctrl-c to quit
     T──┤───┤      ⌃S or /c copies the last reply to your clipboard
     │  ╰┬─┬╯
@@ -250,7 +250,7 @@ command itself calls it). Adding a new one = drop a file in `commands/`.
 
 #### `/model`, `default`, and `auto`
 - Models are `provider/model`. The preference `default` (the initial value) resolves to the default
-  provider's first preferred model: `gpt-5.3-codex` on OpenAI, `llama3.2` on Ollama.
+  provider's first preferred model: `gpt-6.2-sol` on OpenAI, `llama3.2` on Ollama.
 - `auto` is opt-in: before each turn `models.resolve_auto` picks from the **live model list** (all
   configured providers, qualified ids): a strong coding model for multi-step/edit prompts, a cheaper
   one for short questions, skipping dated snapshot ids when a plain id exists. This heuristic is the

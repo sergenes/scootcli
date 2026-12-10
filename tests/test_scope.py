@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
 
 from scootcli import tools
 from scootcli.agent import Agent, HeadlessUI
 from scootcli.config import Config
 from scootcli.providers import ChatResult
-from scootcli.tools.base import PathEscapeError, Scope, ToolContext, resolve_path, safe_path
+from scootcli.tools.base import PathEscapeError, Scope, resolve_path, safe_path
 
 
 def test_scope_allows_workspace_grants_and_everything(tmp_path):
@@ -171,7 +169,6 @@ def test_headless_scope_request_round_trip(tmp_path):
     import queue
     import threading
     import time
-    import io
 
     from scootcli.headless import Headless
 

@@ -1,6 +1,6 @@
 """/model: list available models or switch the active one.
 
-Models are ``provider/model`` ids (``openai/gpt-5.3-codex``, ``ollama/llama3.2``); a bare name means
+Models are ``provider/model`` ids (``openai/gpt-6.2-sol``, ``ollama/llama3.2``); a bare name means
 the default provider. A switch made here is **persisted** (``~/.config/scoot/preferences.json``) for
 this folder, so the next launch here reuses it; ``/model X everywhere`` saves it for every folder
 without a choice of its own, and ``/model forget`` drops this folder's choice so it follows that. An

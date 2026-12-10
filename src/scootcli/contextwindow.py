@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-UPDATED = "2026-12-01"
+UPDATED = "2026-12-09"
 
 DEFAULT_THRESHOLD = 100_000   # for a model whose window is not known
 CEILING = 200_000             # the default never compacts later than this
@@ -33,6 +33,12 @@ MIN_THRESHOLD = 1_000
 # Input budgets (tokens of prompt a model accepts, the reply's room already taken off) for providers
 # whose API does not report a window. ``(provider, model prefix, budget)``, the longest prefix wins.
 INPUT_BUDGETS = [
+    ("openai", "gpt-6", 922_000),       # 1,050,000 window, 128,000 of it reserved for output
+    ("openai", "gpt-5.6", 922_000),
+    ("openai", "gpt-5.5", 922_000),
+    ("openai", "gpt-5.4", 922_000),
+    ("openai", "gpt-5.4-mini", 272_000),
+    ("openai", "gpt-5.4-nano", 272_000),
     ("openai", "gpt-5", 272_000),       # 400,000 window, 128,000 of it reserved for output
     ("openai", "codex", 272_000),
     ("openai", "gpt-4.1", 1_000_000),

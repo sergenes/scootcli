@@ -186,7 +186,7 @@ def _as_bool(value: str) -> bool:
     return value.strip().lower() not in ("false", "0", "no", "off", "")
 
 
-DEFAULT_MODEL_ALIAS = "default"  # the default provider's preferred model (gpt-5.3-codex on OpenAI)
+DEFAULT_MODEL_ALIAS = "default"  # the default provider's preferred model (gpt-6.2-sol on OpenAI)
 AUTO_MODEL_ALIAS = "auto"        # opt-in: pick a model per turn from the live list (routing seed)
 
 
@@ -392,7 +392,7 @@ class Config:
     def resolve_model(self, task_hint: str = "") -> str:
         """The qualified ``provider/model`` for the configured preference.
 
-        ``default`` is the default provider's preferred model (``gpt-5.3-codex`` on OpenAI). ``auto`` is
+        ``default`` is the default provider's preferred model (``gpt-6.2-sol`` on OpenAI). ``auto`` is
         the per-turn heuristic over the live model list; before that list exists it resolves the same
         way as ``default``.
         """

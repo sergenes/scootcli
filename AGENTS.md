@@ -30,7 +30,7 @@ Models are addressed as `provider/model`.
   - `tools/`: `read_file`, `list_dir`, `search`, `write_file`, `edit_file`, `run_shell`, `update_plan`, and the opt-in `web_search` (SearXNG, only when `SCOOT_SEARCH_URL` is set) (drop-in registry, path-sandboxed).
   - `presets.py`: `explain` and `edit` presets that seed the same agent.
 - `tests/`: network-free pytest suite (`conftest.py` restores the environment around each test); the ripgrep cases skip when `rg` is not installed, and CI installs it.
-- `scripts/build.sh`: builds `dist/scoot.pyz`, the wheel, and the sdist.
+- `scripts/build.sh`: builds `dist/scoot.pyz`, its checksum `dist/scoot.pyz.sha256` (attach both to the GitHub release: `install.sh` verifies one against the other), the wheel, and the sdist.
 - `pyproject.toml`: packaging; the version lives in `scootcli/__init__.py`.
 - `setup.py`: only the PyPI description, the README with its relative links rewritten to GitHub at the release tag, so push the `vX.Y.Z` tag before uploading to PyPI.
 - `.env.example`: every setting, commented.
@@ -55,4 +55,4 @@ Run without installing: `PYTHONPATH=src python3 -m scootcli`.
 - Only `SCOOT_*`, provider key variables, and `HTTPS_PROXY`/`NO_PROXY` are imported from `.env` files.
 - Sessions auto-save to `~/.local/state/scoot/sessions/` (owner-only, redacted) through each turn, not only at its end; `SCOOT_STATE_DIR` overrides the location.
 - Compaction follows the active model's context window (80% of it, 200,000 tokens at most); `SCOOT_COMPACT_AT` overrides.
-- Default model is the default provider's preferred one (`gpt-5.3-codex` on OpenAI); `SCOOT_MODEL=auto` opts into the per-turn heuristic.
+- Default model is the default provider's preferred one (`gpt-6.2-sol` on OpenAI); `SCOOT_MODEL=auto` opts into the per-turn heuristic.

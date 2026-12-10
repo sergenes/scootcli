@@ -224,7 +224,6 @@ def test_insert_text_flattens_newlines_and_tabs():
 
 def test_insert_text_at_cursor_between_chars():
     from scootcli.lineeditor import _HOME, _RIGHT, insert_text
-    from scootcli.lineeditor import EditorState, apply_key
 
     s = _feed(list("XY") + [_HOME, _RIGHT])  # cursor between X and Y
     s = insert_text(s, "ab")
