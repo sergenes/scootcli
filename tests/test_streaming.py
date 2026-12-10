@@ -12,7 +12,6 @@ from scootcli.errors import QuotaError
 from scootcli.providers import registry
 from scootcli.providers.base import ProviderSpec
 from scootcli.providers.openai_chat import OpenAIChatProvider, StreamAccumulator as _StreamAccumulator
-from scootcli.providers.openai_responses import OpenAIResponsesProvider
 from scootcli.repl import _StreamPrinter
 from scootcli.status import Status
 

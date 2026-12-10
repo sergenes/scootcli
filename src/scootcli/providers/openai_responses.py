@@ -18,6 +18,7 @@ Requests are stateless (``store: false``); scoot replays history itself.
 from __future__ import annotations
 
 import json
+import re
 from typing import Callable, List, Optional, Tuple
 
 from ..errors import ApiError
@@ -35,11 +36,18 @@ from .base import (
 )
 
 # Models that accept the ``reasoning`` parameter (others reject it with a 400).
-_REASONING_PREFIXES = ("gpt-5", "o1", "o3", "o4", "codex")
+_REASONING_PREFIXES = ("o1", "o3", "o4", "codex")
+_GPT_GENERATION = re.compile(r"gpt-(\d+)")
+_FIRST_REASONING_GPT = 5
 
 
 def is_reasoning_model(model: str) -> bool:
+    """True for GPT-5 and every later generation (a new one needs no edit here), the o-series, and
+    Codex models."""
     m = (model or "").lower()
+    generation = _GPT_GENERATION.search(m)
+    if generation and int(generation.group(1)) >= _FIRST_REASONING_GPT:
+        return True
     return any(m.startswith(p) or p in m for p in _REASONING_PREFIXES)
 
 

@@ -59,8 +59,9 @@ def load_builtins() -> None:
         wire="openai_responses",
         key_env=("OPENAI_API_KEY",),
         key_required=True,
-        preferred_models=("gpt-5.3-codex", "gpt-5.5", "gpt-5.4", "gpt-5", "gpt-4.1"),
-        vision_models=("gpt-5.3-codex", "gpt-5", "gpt-4.1", "gpt-4o"),
+        # gpt-5.3-codex shuts down on 2027-04-01; OpenAI names gpt-6.2-sol as its replacement.
+        preferred_models=("gpt-6.2-sol", "gpt-6.2-astra", "gpt-5.5", "gpt-5.4", "gpt-5.3-codex"),
+        vision_models=("gpt-6.2-sol", "gpt-6", "gpt-5", "gpt-4.1", "gpt-4o"),
         capabilities=frozenset({"tools", "streaming", "vision", "reasoning"}),
     ))
     register(ProviderSpec(

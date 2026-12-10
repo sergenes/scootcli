@@ -11,14 +11,14 @@ first match wins, a rule whose target provider is not configured is skipped:
     {
       "rules": [
         {"when": {"has_images": true},        "use": "anthropic/claude-opus-5"},
-        {"when": {"complex": true},           "use": "openai/gpt-5.3-codex"},
+        {"when": {"complex": true},           "use": "openai/gpt-6.2-sol"},
         {"when": {"est_tokens_over": 60000},  "use": "anthropic/claude-sonnet-5"},
         {"when": {"prompt_matches": "(?i)translate|summari[sz]e"}, "use": "ollama/qwen3"}
       ],
       "default": "ollama/llama3.2",
       "classifier": {
         "model": "ollama/llama3.2",
-        "tiers": {"simple": "ollama/llama3.2", "coding": "openai/gpt-5.3-codex", "hard": "anthropic/claude-opus-5"}
+        "tiers": {"simple": "ollama/llama3.2", "coding": "openai/gpt-6.2-sol", "hard": "anthropic/claude-opus-5"}
       }
     }
 
@@ -35,7 +35,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from ..errors import ScootError
 from .base import split_model_id
@@ -228,7 +228,7 @@ def describe(router: Router) -> List[str]:
             f"{k}={v}" for k, v in cfg.classifier["tiers"].items()))
         if str(cfg.classifier["model"]).startswith("ollama/"):
             lines.append("  note: small local models are rough judges here (about half right in our test); "
-                         "a hosted mini model such as openai/gpt-5-mini classifies better for a few hundred tokens")
+                         "a hosted mini model such as openai/gpt-6-luna classifies better for a few hundred tokens")
     for i, rule in enumerate(cfg.rules, 1):
         lines.append(f"  {i}. when {json.dumps(rule.get('when') or {})} → {rule['use']}")
     if cfg.default:

@@ -461,7 +461,6 @@ def test_image_over_the_cap_is_rejected_before_reading():
 # ── 0.11.0: ripgrep errors are not "no matches" (review corrections) ─────────────
 def test_search_reports_ripgrep_errors():
     import shutil as _sh
-    from scootcli.tools.search import Search
 
     if _sh.which("rg") is None:
         return

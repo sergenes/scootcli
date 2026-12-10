@@ -10,7 +10,7 @@ from typing import Optional, Tuple
 
 from .providers.base import split_model_id
 
-UPDATED = "2026-11-20"
+UPDATED = "2026-12-09"
 
 # (model id prefix, input, cached input, output). Longest matching prefix wins.
 # Anthropic: cache reads are 10% of input; cache writes (25% premium) are counted as plain input here.
@@ -18,7 +18,11 @@ PRICES = [
     # OpenAI (developers.openai.com/api/docs/pricing). ``chat-latest`` is a moving alias for the model
     # behind ChatGPT; it is priced as the alias is listed, and re-checked with the rest of the table.
     ("chat-latest", 5.00, 0.50, 30.00),
-    ("gpt-5.6-astra", 10.00, 1.00, 50.00), ("gpt-5.6-sol", 4.00, 0.40, 20.00),
+    ("gpt-6.2-astra", 8.00, 0.40, 40.00), ("gpt-6.2-sol", 2.00, 0.10, 10.00),
+    ("gpt-6.1-sol", 2.00, 0.10, 10.00), ("gpt-6.1-terra", 1.00, 0.05, 5.00),
+    ("gpt-6-astra", 10.00, 1.00, 50.00), ("gpt-6-sol", 2.00, 0.20, 10.00),
+    ("gpt-6-luna", 0.10, 0.01, 0.50),
+    ("gpt-5.6-sol", 5.00, 0.50, 30.00),
     ("gpt-5.6-terra", 2.00, 0.20, 12.00), ("gpt-5.6-luna", 0.20, 0.02, 1.20),
     ("gpt-5.5-pro", 30.00, 30.00, 180.00), ("gpt-5.5", 5.00, 0.50, 30.00),
     ("gpt-5.4-pro", 30.00, 30.00, 180.00), ("gpt-5.4-mini", 0.75, 0.075, 4.50),
@@ -41,24 +45,46 @@ PRICES = [
     ("claude-sonnet-5", 2.00, 0.20, 10.00), ("claude-sonnet-4-6", 3.00, 0.30, 15.00),
     ("claude-haiku-5-5", 0.10, 0.01, 0.50), ("claude-haiku-4-5", 1.00, 0.10, 5.00),
 ]
-# (model id prefix, prompt tokens above which one call is billed at the rates that follow).
+# (price row, prompt tokens above which one call is billed at the rates that follow). The first field
+# is a ``PRICES`` prefix, matched exactly: ``gpt-5.4`` has a step and ``gpt-5.4-mini`` has none.
 LONG_PROMPT = [
     ("claude-haiku-5-5", 100_000, 0.50, 0.05, 2.50),
 ]
+# OpenAI: a call with more than 272,000 input tokens is billed at 2x input (cached input too) and
+# 1.5x output. Models with a 272,000-token input limit cannot reach the step and are not listed.
+OPENAI_LONG_PROMPT = 272_000
+_OPENAI_LONG_ROWS = (
+    "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+    "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5-pro", "gpt-5.5", "gpt-5.4-pro", "gpt-5.4",
+)
+LONG_PROMPT += [(prefix, OPENAI_LONG_PROMPT, inp * 2, cached * 2, out * 1.5)
+                for prefix, inp, cached, out in PRICES if prefix in _OPENAI_LONG_ROWS]
 _FREE_PROVIDERS = ("ollama",)
+
+
+def _price_row(model: str) -> Optional[Tuple[str, float, float, float]]:
+    """The ``PRICES`` row for ``model``: the longest prefix of its bare name that ends at a name
+    boundary, so a dated snapshot (``gpt-5-2025-08-07``) takes its model's row and a version with no
+    row of its own (``gpt-5.9``) takes none."""
+    _provider, name = split_model_id(model)
+    name = (name or model or "").lower()
+    best = None
+    for row in PRICES:
+        prefix = row[0]
+        if not name.startswith(prefix) or name[len(prefix):len(prefix) + 1] not in ("", "-", ":", "@"):
+            continue
+        if best is None or len(prefix) > len(best[0]):
+            best = row
+    return best
 
 
 def price_for(model: str) -> Optional[Tuple[float, float, float]]:
     """``(input, cached_input, output)`` per million tokens, or ``None`` when unknown."""
-    provider, name = split_model_id(model)
+    provider, _name = split_model_id(model)
     if provider in _FREE_PROVIDERS:
         return (0.0, 0.0, 0.0)
-    name = (name or model or "").lower()
-    best = None
-    for prefix, inp, cached, out in PRICES:
-        if name.startswith(prefix) and (best is None or len(prefix) > len(best[0])):
-            best = (prefix, inp, cached, out)
-    return (best[1], best[2], best[3]) if best else None
+    row = _price_row(model)
+    return (row[1], row[2], row[3]) if row else None
 
 
 def cost(model: str, prompt: int, completion: int, cached: int = 0) -> Optional[float]:
@@ -72,23 +98,28 @@ def cost(model: str, prompt: int, completion: int, cached: int = 0) -> Optional[
     return (fresh * inp + cached * cached_price + int(completion or 0) * out) / 1_000_000
 
 
+def _long_prompt_row(model: str) -> Optional[Tuple[str, int, float, float, float]]:
+    row = _price_row(model)
+    if row is None:
+        return None
+    for long_row in LONG_PROMPT:
+        if long_row[0] == row[0]:
+            return long_row
+    return None
+
+
 def _long_prompt_price(model: str, prompt: int) -> Optional[Tuple[float, float, float]]:
-    _provider, name = split_model_id(model)
-    name = (name or model or "").lower()
-    for prefix, threshold, inp, cached, out in LONG_PROMPT:
-        if name.startswith(prefix) and int(prompt or 0) > threshold:
-            return (inp, cached, out)
+    row = _long_prompt_row(model)
+    if row is not None and int(prompt or 0) > row[1]:
+        return (row[2], row[3], row[4])
     return None
 
 
 def long_prompt_limit(model: str) -> Optional[int]:
     """The prompt size above which ``model`` is billed at a higher rate, or ``None`` when it has no
     such step. Compaction stays under it (see :mod:`scootcli.contextwindow`)."""
-    name = (model or "").split("/", 1)[-1].lower()
-    for prefix, limit, _inp, _cached, _out in LONG_PROMPT:
-        if name.startswith(prefix):
-            return int(limit)
-    return None
+    row = _long_prompt_row(model)
+    return int(row[1]) if row is not None else None
 
 
 def call_cost(model: str, prompt: int, completion: int, cached: int = 0) -> Optional[float]:

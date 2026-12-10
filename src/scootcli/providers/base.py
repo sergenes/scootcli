@@ -92,7 +92,7 @@ class ModelInfo:
 
 
 def split_model_id(model: Optional[str]) -> Tuple[Optional[str], str]:
-    """``"openai/gpt-5.3-codex"`` → ``("openai", "gpt-5.3-codex")``; a bare name → ``(None, name)``."""
+    """``"openai/gpt-6.2-sol"`` → ``("openai", "gpt-6.2-sol")``; a bare name → ``(None, name)``."""
     if model and "/" in model:
         head, _, tail = model.partition("/")
         if head and tail and " " not in head and "." not in head:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import stat
 
 from scootcli import auth, config as _config, credentials as creds

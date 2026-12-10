@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import threading
 
 import pytest
 
 from scootcli import sessions
-from scootcli.agent import Agent, AgentOutcome, HeadlessUI
+from scootcli.agent import Agent, HeadlessUI
 from scootcli.approvals import Decision
 from scootcli.config import Config
 from scootcli.errors import NetworkError

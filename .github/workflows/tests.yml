@@ -83,6 +83,8 @@ jobs:
           if python -m zipfile -l dist/scoot.pyz | grep -E "__pycache__|\.pyc|\.DS_Store|egg-info"; then
             echo "build debris in the archive"; exit 1
           fi
+      - name: The published checksum matches the archive
+        run: cd dist && sha256sum -c scoot.pyz.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: dist

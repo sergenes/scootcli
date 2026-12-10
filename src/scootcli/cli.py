@@ -38,7 +38,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"scoot {__version__}")
     parser.add_argument("--check-update", action="store_true",
                         help="Ask PyPI whether a newer scoot exists, print both versions, and exit.")
-    parser.add_argument("--model", help="Model as provider/model (e.g. openai/gpt-5.3-codex), 'default', or 'auto'.")
+    parser.add_argument("--model", help="Model as provider/model (e.g. openai/gpt-6.2-sol), 'default', or 'auto'.")
     parser.add_argument("--provider", help="Default provider (openai, ollama, ...) for bare model names.")
     parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "off"],
                         help="Reasoning effort for models that support it (default medium; off sends none).")

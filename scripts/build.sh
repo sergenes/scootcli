@@ -2,6 +2,7 @@
 # Build scoot distribution artifacts.
 #
 #   dist/scoot.pyz                          single-file zipapp: runs with any Python 3, no install
+#   dist/scoot.pyz.sha256                   its checksum, verified by install.sh
 #   dist/scootcli-<ver>-py3-none-any.whl    wheel for `pipx install` / PyPI
 #   dist/scootcli-<ver>.tar.gz              sdist for PyPI
 #
@@ -32,6 +33,13 @@ python3 -m zipapp "$STAGE" \
     --compress \
     --output dist/scoot.pyz
 chmod +x dist/scoot.pyz
+# The checksum install.sh verifies; attach it to the release next to the archive.
+python3 - <<'PY'
+import hashlib, pathlib
+
+digest = hashlib.sha256(pathlib.Path("dist/scoot.pyz").read_bytes()).hexdigest()
+pathlib.Path("dist/scoot.pyz.sha256").write_text(f"{digest}  scoot.pyz\n")
+PY
 echo "  done ($(du -h dist/scoot.pyz | cut -f1))"
 
 if python3 -c "import build" >/dev/null 2>&1; then

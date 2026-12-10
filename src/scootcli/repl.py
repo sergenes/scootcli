@@ -16,7 +16,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from . import commands
 from .agent import Agent, AgentOutcome
@@ -1034,7 +1034,7 @@ class Repl:
             cols = shutil.get_terminal_size((100, 24)).columns
             avail = max(20, cols - len(art_rows[0]) - 3)
             head = f"{logo.NAME} {__version__} · "
-            lines = [logo.fit(lines[0], avail - len(head))] + [logo.fit(l, avail) for l in lines[1:]]
+            lines = [logo.fit(lines[0], avail - len(head))] + [logo.fit(line, avail) for line in lines[1:]]
             art = [color(row, "cyan") for row in art_rows]
             text = [color(logo.NAME, "cyan", "bold") + color(f" {__version__} · " + lines[0], "gray")]
             text += [color(line, "gray") for line in lines[1:]]

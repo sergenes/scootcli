@@ -137,7 +137,7 @@ def test_payload_and_headers_for_opus_5(monkeypatch, tmp_path):
                model="anthropic/claude-opus-5", tools=tools, temperature=0.2)
     assert t.last["url"] == "https://api.anthropic.com/v1/messages"
     assert t.last["token"] == ""  # no Authorization header
-    assert f"x-api-key: sk-ant-test-000000000000" in t.last["headers"]
+    assert "x-api-key: sk-ant-test-000000000000" in t.last["headers"]
     assert f"anthropic-version: {API_VERSION}" in t.last["headers"]
     assert f"anthropic-beta: {FALLBACK_BETA}" in t.last["headers"]
     body = t.last["body"]

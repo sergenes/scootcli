@@ -31,7 +31,7 @@ def test_config_precedence_and_auto(monkeypatch, tmp_path):
     # No key anywhere → the local provider is the default, and "default" is its first preferred model.
     assert cfg.resolve_model() == "ollama/llama3.2"
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-000000000000")
-    assert Config.load(cwd=cwd).resolve_model() == "openai/gpt-5.3-codex"
+    assert Config.load(cwd=cwd).resolve_model() == "openai/gpt-6.2-sol"
     # CLI-flag layer overrides env; a bare name is qualified with the default provider.
     assert cfg.override(model="gpt-4o").model == "gpt-4o"
     assert Config.load(cwd=cwd).override(model="gpt-4o").resolve_model() == "openai/gpt-4o"

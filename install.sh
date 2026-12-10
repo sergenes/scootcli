@@ -6,6 +6,8 @@
 # Options (environment variables):
 #   SCOOT_VERSION=v0.2.0       install a specific release instead of the latest
 #   SCOOT_INSTALL_DIR=~/bin    where to put the `scoot` command (default: ~/.local/bin)
+#   SCOOT_DOWNLOAD_URL=https://mirror.example/scoot   a directory holding scoot.pyz and scoot.pyz.sha256,
+#                              used instead of the GitHub release (a mirror inside a closed network)
 #   bash install.sh --uninstall   remove the command (config and sessions stay)
 #
 # Needs: curl and Python 3.9 or newer. Nothing else: scoot has no dependencies.
@@ -43,17 +45,41 @@ done
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 
 # ── download ───────────────────────────────────────────────────────────────────
-if [ "$VERSION" = "latest" ]; then
+if [ -n "${SCOOT_DOWNLOAD_URL:-}" ]; then
+    URL="${SCOOT_DOWNLOAD_URL%/}/scoot.pyz"
+elif [ "$VERSION" = "latest" ]; then
     URL="https://github.com/$REPO/releases/latest/download/scoot.pyz"
 else
     URL="https://github.com/$REPO/releases/download/$VERSION/scoot.pyz"
 fi
 TMP="$(mktemp -t scoot.XXXXXX)"
-trap 'rm -f "$TMP"' EXIT
+SUM="$(mktemp -t scoot-sum.XXXXXX)"
+trap 'rm -f "$TMP" "$SUM"' EXIT
 say "→ downloading scoot ($VERSION) from $URL"
 curl -fsSL --retry 3 -o "$TMP" "$URL" || fail "download failed (is the release '$VERSION' published?)"
 
 # ── verify before installing ───────────────────────────────────────────────────
+# The release publishes the SHA-256 of scoot.pyz next to it. A mismatch means a damaged or altered
+# download and stops the install. Releases before 0.18.1 have no checksum file: only an HTTP 404 for
+# it is accepted, any other failure stops here too.
+CODE="$(curl -sSL --retry 3 -o "$SUM" -w '%{http_code}' "$URL.sha256" 2>/dev/null)" || CODE="000"
+case "$CODE" in
+    200)
+        WANT="$(awk 'NR == 1 { print tolower($1) }' "$SUM")"
+        printf '%s' "$WANT" | grep -Eq '^[0-9a-f]{64}$' \
+            || fail "the checksum file at $URL.sha256 is not a SHA-256 checksum; refusing to install"
+        GOT="$("$PY" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$TMP")"
+        [ "$GOT" = "$WANT" ] \
+            || fail "checksum mismatch: expected $WANT, the download has $GOT; refusing to install it"
+        say "✔ checksum ok (sha256 $GOT)"
+        ;;
+    404)
+        say "  no checksum is published for this release, so the download was not verified against one"
+        ;;
+    *)
+        fail "could not fetch the checksum $URL.sha256 (HTTP $CODE); refusing to install an unverified download"
+        ;;
+esac
 VER="$("$PY" "$TMP" --version 2>/dev/null)" || fail "the downloaded file did not run with $PY; refusing to install it"
 
 # ── install ────────────────────────────────────────────────────────────────────

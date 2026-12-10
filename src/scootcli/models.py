@@ -14,15 +14,15 @@ from typing import List
 # Preference-ordered substrings. First available match wins.
 # NOTE: tokens are chosen to avoid accidental substring hits (e.g. "mini" ⊂ "geMINI").
 STRONG_TIER = [
-    "gpt-5.3-codex", "codex", "opus", "gpt-5.6", "gpt-5.5", "gpt-5.4", "gpt-5.3", "sonnet", "gpt-4.1",
-    "gpt-4o", "qwen3", "llama3.3", "llama3.1", "llama3.2", "mistral",
+    "gpt-6.2-sol", "-sol", "gpt-5.3-codex", "codex", "opus", "-astra", "gpt-5.6", "gpt-5.5", "gpt-5.4",
+    "gpt-5.3", "sonnet", "gpt-4.1", "gpt-4o", "qwen3", "llama3.3", "llama3.1", "llama3.2", "mistral",
 ]
 CHEAP_TIER = [
-    "-mini", "-nano", "flash", "haiku", "gpt-4o-mini", "llama3.2", "qwen3", "mistral",
+    "-luna", "-mini", "-nano", "flash", "haiku", "-terra", "gpt-4o-mini", "llama3.2", "qwen3", "mistral",
 ]
 
 # Markers of small/fast models — the STRONG tier must never pick one of these.
-_SMALL_MARKERS = ("-mini", "flash", "haiku", "nano", "turbo")
+_SMALL_MARKERS = ("-mini", "flash", "haiku", "nano", "turbo", "-luna")
 
 # Words that suggest a multi-step / code-changing task (→ strong tier).
 _COMPLEX_HINTS = (
@@ -54,6 +54,12 @@ def _prefer_plain(available: List[str]) -> List[str]:
     return plain or list(available)
 
 
+def _plainest(matches) -> str:
+    """The shortest of the ids a preference matched (the first one on a tie), so ``gpt-6.2-sol`` is
+    chosen over a specialised variant such as ``gpt-6.2-sol-healthcare``; ``""`` when none matched."""
+    return min(matches, key=len, default="")
+
+
 def is_chat_model(descriptor: dict) -> bool:
     caps = descriptor.get("capabilities")
     ctype = caps.get("type") if isinstance(caps, dict) else None
@@ -67,13 +73,14 @@ def is_chat_model(descriptor: dict) -> bool:
 # Preference-ordered substrings for picking a vision model (seeded from the proven candidate list in
 # First available match wins.
 VISION_TIER = [
-    "gpt-5.3-codex", "gpt-5", "gpt-4.1", "gpt-4o", "claude-sonnet", "claude-opus", "gemini",
+    "gpt-6.2-sol", "-sol", "gpt-5.3-codex", "gpt-6", "gpt-5", "gpt-4.1", "gpt-4o",
+    "claude-sonnet", "claude-opus", "gemini",
     "qwen2.5vl", "qwen3-vl", "llama3.2-vision", "gemma3", "minicpm-v", "llava", "claude",
 ]
 
 # Substring markers of models that are (very likely) vision-capable, used when the /models descriptor
 # doesn't expose an explicit capability flag.
-_VISION_MARKERS = ("gpt-4o", "gpt-4.1", "gpt-5", "claude", "gemini", "vision", "vl", "llava",
+_VISION_MARKERS = ("gpt-4o", "gpt-4.1", "gpt-5", "gpt-6", "claude", "gemini", "vision", "vl", "llava",
                    "gemma3", "minicpm-v")
 
 
@@ -94,9 +101,9 @@ def resolve_vision(available: List[str], fallback: str = "") -> str:
     if not ids:
         return fallback
     for pref in VISION_TIER:
-        for mid in ids:
-            if pref in mid:
-                return mid
+        found = _plainest(m for m in ids if pref in m)
+        if found:
+            return found
     return fallback if fallback in ids else ids[0]
 
 
@@ -107,14 +114,14 @@ def resolve_auto(task_text: str, available: List[str], fallback: str = "") -> st
     available = _prefer_plain(available)
     if looks_complex(task_text):
         for pref in STRONG_TIER:
-            for model_id in available:
-                if pref in model_id and not _is_small(model_id):
-                    return model_id
+            found = _plainest(m for m in available if pref in m and not _is_small(m))
+            if found:
+                return found
     else:
         for pref in CHEAP_TIER:
-            for model_id in available:
-                if pref in model_id:
-                    return model_id
+            found = _plainest(m for m in available if pref in m)
+            if found:
+                return found
     # No tier match: fall back to a present model.
     return fallback if fallback in available else available[0]
 
