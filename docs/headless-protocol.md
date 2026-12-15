@@ -37,7 +37,7 @@ The status bar, the input dock, and the mascot are off.
 | `tool_result` | `name`, `ok`, `summary`, `error`, `content` (bounded) |
 | `plan` | `steps` (from `update_plan`: `step`, `status`) |
 | `turn_end` | `turn`, `status` (`done` \| `incomplete` \| `interrupted` \| `aborted` \| `max_steps` \| `error` \| `blocked`), `steps`, `model`, `usage`, `cost` (USD for this turn, `null` when a model's price is unknown), `cost_session`, `content`, `error` |
-| `notice` | `message` (compaction, model fallback, step limit reached, approval timed out, note queued) |
+| `notice` | `message` (compaction, model fallback, step limit reached, approval timed out, note queued, `@` files attached or refused) |
 | `command_output` | `name`, `output` |
 | `error` | `message`, `hint`, `kind` (`protocol` \| `turn` \| `command` \| `setup`) |
 | `heartbeat` | `busy`, `turn`, every 10 seconds |

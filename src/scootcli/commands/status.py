@@ -82,6 +82,7 @@ def _run(session, args: str):
         ("streaming", "on" if getattr(cfg, "stream", True) else "off"),
         ("panel", "on" if getattr(session, "status_bar", None) and session.status_bar.enabled
                   else "off"),
+        ("terminal", f"{getattr(cfg, 'terminal_label', 'terminal')} · bar {getattr(cfg, 'bar', 'region')}"),
         ("input dock", "on" if getattr(session, "dock", False) else "off"),
         ("resume", getattr(cfg, "resume", "hint")),
         ("workspace context", "on" if getattr(cfg, "workspace_context", True) else "off"),

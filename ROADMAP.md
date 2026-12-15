@@ -212,9 +212,30 @@ Both bar segments change `build_status_text`, so the bar's width budget is settl
 - [x] **Installer checksum:** `scripts/build.sh` writes `dist/scoot.pyz.sha256`, the release carries it next to `scoot.pyz`, and `install.sh` refuses a download that does not match.
 - [x] **Released:** merged to `main`, tagged `v0.18.1`, and uploaded to PyPI (2026-12-09).
 
-## Planned: 0.19.0 and 0.20.0
+## Planned: 0.19.0 to 0.21.0
 
-### 0.19.0: reads well
+### 0.19.0: works in the IDE
+
+The JetBrains terminal, inline editing, and `@` file references, in a new `termcaps.py` and `mentions.py`, and in `panel.py`, `lineeditor.py`, and `repl.py`.
+
+- [x] **Terminal profiles.**
+  `termcaps.py` reads `TERMINAL_EMULATOR` and `TERM_PROGRAM` into a profile that picks the bar: `region` (pinned, with the dock) or `inline`.
+  `SCOOT_TERMINAL` and `SCOOT_BAR` override it, an unknown value is a configuration error, and `/status` shows the result.
+- [x] **The JetBrains terminal.**
+  JediTerm mishandles the scroll region and absolute cursor moves, so every keystroke redrew onto a new line.
+  It gets the inline bar: the status line above each prompt, erased on submit so the transcript keeps no copies.
+  Checked by hand in IntelliJ on 2026-12-14.
+- [x] **Inline line editing.**
+  Without the dock (the JetBrains terminal, `--no-dock`, `--no-panel`) the prompt was plain `input()`: ↑ printed `^[[A` and Tab did nothing.
+  The editor now runs inline with carriage return, erase-below, and relative moves only: history, completion, and Ctrl-S work, and a long prompt wraps onto up to 12 rows.
+  Tests replay the output on a screen model (`tests/vtscreen.py`) and check that no absolute move is sent.
+- [x] **`@` file references:** `@path` attaches a workspace file to the prompt under the path policy (no secrets, binaries, symlinks, or paths outside the root), 100 KB per file and 300 KB per prompt; `@` and Tab complete it; REPL, one-shot, and headless alike.
+- [x] **Case-insensitive completion:** exact case first, then case ignored, with the name on disk inserted (directories too).
+- [x] **No made-up image descriptions:** a text-only chat model is no longer used as the image describer; an image that cannot be read is reported to the user.
+- [x] **tmux keeps the pinned bar** even when its server was started from the JetBrains terminal.
+- [x] **Released:** merged to `main`, tagged `v0.19.0`, and uploaded to PyPI (2026-12-14).
+
+### 0.20.0: reads well
 
 What the answer looks like and how you talk to a running turn.
 
@@ -231,7 +252,7 @@ What the answer looks like and how you talk to a running turn.
 - [ ] **Escape sequences split across streamed chunks:** write the failing test first; fix only if it fails.
 - [ ] **`max` effort:** GPT-6 and GPT-5.6 accept `max`; `/effort` stops at `xhigh`. Add it with a per-model cap, as Anthropic models already have.
 
-### 0.20.0: reads the web
+### 0.21.0: reads the web
 
 Web fetch (`fetch_url`), since `web_search` returns URLs the agent cannot read yet.
 The design is in the backlog below and in `docs/plans/web-fetch.md`.

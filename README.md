@@ -177,7 +177,8 @@ scoot models --json                  # machine-readable model list
 scoot auth                           # which providers have a key
 scoot auth set openai                # save a key; scoot auth clear openai forgets it
 scoot --no-logo                      # hide the mascot; /logo off remembers it
-scoot --no-panel --no-dock           # plain prompt, no status bar (also what you get without a TTY)
+scoot --no-dock                      # edit the prompt where the cursor is, not on a pinned bottom row
+scoot --no-panel --no-dock           # no status bar either
 ```
 
 ### In the REPL
@@ -203,8 +204,19 @@ Press **Ctrl-N** while a turn is running to add a note: scoot asks for one line 
 Press **Tab** to complete: a `/` prefix completes a slash command, any other word completes as a file path from the workspace root (`~` and absolute paths work too).
 One match is inserted; several commands are listed at once and further Tabs step through them; several paths extend to what they share and a second Tab lists them.
 Dot-entries are offered once you type the `.`.
+Case counts first; when nothing matches with it, case is ignored and the real name is inserted (`pl` becomes `PLAN.md`).
 
-**Terminals.** scoot works in macOS Terminal, iTerm2, and inside tmux; the status bar uses a scroll region, the input dock uses raw mode, and clipboard copy uses the system tool or an OSC-52 escape.
+**`@` attaches files.** Write `@path` in a prompt (`explain @src/auth.py`) and the file's text is sent with it, so the model does not spend a call reading it; `@` and Tab complete the path, and a bare `@` lists the workspace.
+A directory attaches the list of its entries, an image goes to the image describer, and scoot prints one line saying what was attached.
+Only files inside the workspace are attached, never through a symlink, and the path policy applies: `.env`, keys, credential files, and binaries are refused and named as refused.
+A file is attached up to 100 KB and a prompt up to 300 KB, with the cut marked so the model can read the rest; `@alice` and email addresses stay plain text.
+
+**Terminals.** scoot works in macOS Terminal, iTerm2, Ghostty, WezTerm, the VS Code terminal, the JetBrains IDE terminal (IntelliJ IDEA, PyCharm, and the others), and inside tmux; clipboard copy uses the system tool or an OSC-52 escape.
+In most terminals the status bar is pinned to the bottom row with a scroll region, and the prompt sits in a dock above it.
+The JetBrains terminal does not handle the scroll region, so there scoot prints the bar as a line above each prompt and edits the input where it is, with the same keys, history, completion, and Ctrl-S; a long prompt wraps onto more rows.
+`--no-dock` gives that inline editing in any terminal, with the bar still pinned.
+Inside tmux the bar stays pinned whatever terminal shows tmux, since tmux draws the screen.
+scoot recognises the terminal from `TERMINAL_EMULATOR` and `TERM_PROGRAM`, and `/status` says which it found; `SCOOT_TERMINAL` names a profile (`jetbrains`, `iterm`, `vscode`, ...) and `SCOOT_BAR=region` or `inline` picks only the bar.
 Resizing the window or zooming the font (also under tmux) repaints the dock at once: the transcript stays where it was, the input keeps its place and the bar is redrawn, at the prompt and while a turn runs.
 Under tmux, ESC reaches scoot only after tmux's `escape-time` has passed, so with the default 500 ms the interrupt feels delayed; `set -sg escape-time 10` in `~/.tmux.conf` makes it immediate.
 For clipboard copy through tmux, `set -g set-clipboard on` (or `external`) lets the OSC-52 escape reach the outer terminal.
@@ -266,7 +278,7 @@ The message tables and a full transcript are in [`docs/headless-protocol.md`](./
 
 ### The status bar
 
-The bottom row shows the mascot's face (its eyes follow the turn: `o o` idle, `> >` thinking, `- -` stopped), the provider, the workspace and session id, the model, the approval mode, context size against the auto-compact threshold, cumulative tokens, message count, and the last error if any.
+The bar (the bottom row, or the line above the prompt in the JetBrains terminal) shows the mascot's face (its eyes follow the turn: `o o` idle, `> >` thinking, `- -` stopped), the provider, the workspace and session id, the model, the approval mode, context size against the auto-compact threshold, cumulative tokens, message count, and the last error if any.
 
 ## Install options
 

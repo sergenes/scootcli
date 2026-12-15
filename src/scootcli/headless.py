@@ -297,7 +297,12 @@ class Headless:
             self.writer.emit("turn_end", turn=self._turn, status="blocked", steps=0, model=self.session.active_model,
                              usage={}, content="", error=reason)
             return
-        text = submitted
+        from .mentions import attach
+
+        expansion = attach(submitted, self.session.config)  # @path: attach the files the prompt names
+        text = expansion.text
+        if expansion.report:
+            self.writer.emit("notice", message=f"@ {expansion.report}")
         for path in msg.get("images") or []:
             text += f" {path}"
         self.busy = True

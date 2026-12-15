@@ -191,7 +191,12 @@ def _run_once(config: Config, pool: ProviderPool, prompt: str, as_json: bool, re
         else:
             eprint(color(f"⏹ prompt not sent: {reason}", "yellow"))
         return 1
-    prompt = submitted
+    from .mentions import attach
+
+    expansion = attach(submitted, config)  # @path: attach the workspace files the prompt names
+    prompt = expansion.text
+    if expansion.report and not as_json:
+        eprint(color(f"@ {expansion.report}", "gray"))
     # Fold any dropped image paths into the prompt (best-effort; no-op when none/disabled).
     try:
         from .vision import fold_images_into_text

@@ -212,6 +212,13 @@ class StatusBar:
     grow/shrink that region mid-edit without disturbing its own saved cursor.
     """
 
+    pinned = True  # owns the bottom rows, so the input dock can live there
+
+    @staticmethod
+    def text_width() -> int:
+        """The columns the bar's text may use."""
+        return bar_width()
+
     def __init__(self, enabled: bool = True, reserve_input: bool = False, layout=None):
         self.enabled = enabled and sys.stdout.isatty()
         self.reserve_input = reserve_input
@@ -350,4 +357,59 @@ class StatusBar:
         return shutil.get_terminal_size((80, 24)).columns
 
 
+class InlineBar:
+    """The status bar as an ordinary line above each prompt: nothing pinned, no scroll region, no
+    absolute cursor moves, for terminals that mishandle those (the JetBrains terminal).
+
+    It keeps the same interface as :class:`StatusBar`, so the REPL and the commands talk to either.
+    Rendering only stores the text; the line editor prints :meth:`line` above the input when a prompt
+    is read, and erases it again on submit, so the transcript keeps no copies of the bar.
+    """
+
+    pinned = False
+    layout = None
+    reserve_input = False
+
+    def __init__(self, enabled: bool = True):
+        self.enabled = enabled and sys.stdout.isatty()
+        self._text = ""
+
+    def install(self) -> None:
+        pass
+
+    def remove(self) -> None:
+        pass
+
+    def reflow(self) -> None:
+        pass
+
+    def render(self, text: Optional[str] = None) -> None:
+        if text is not None:
+            self._text = text
+
+    def set_text(self, text: str) -> None:
+        self._text = text
+
+    def toggle(self) -> bool:
+        self.enabled = not self.enabled and sys.stdout.isatty()
+        return self.enabled
+
+    @staticmethod
+    def text_width() -> int:
+        """One column less than the pinned bar: a line that fills the last column leaves some
+        terminals in a pending wrap, and the next relative move would then miss by a row."""
+        return max(1, bar_width() - 1)
+
+    def line(self) -> str:
+        """The bar line to print above the prompt (no newline), or ``""`` when it is off."""
+        if not self.enabled or not self._text:
+            return ""
+        return f"\033[7m {self._text[: self.text_width()]} \033[0m"
+
+
+def make_bar(kind: str, enabled: bool = True, reserve_input: bool = False):
+    """The status bar for a terminal profile's ``bar`` setting (``region`` or ``inline``)."""
+    if kind == "inline":
+        return InlineBar(enabled)
+    return StatusBar(enabled, reserve_input=reserve_input)
 
