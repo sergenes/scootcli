@@ -26,7 +26,8 @@ from .config import Config
 from .keys import InterruptibleSection
 from .lineeditor import LineEditor
 from . import logo
-from .panel import StatusBar, bar_width, build_status_text
+from .panel import bar_width, build_status_text, make_bar
+from .mentions import typed_part
 from .prompts import CHAT_SYSTEM_PROMPT
 from .rendering import color, eprint, redact, strip_controls
 from .status import Status
@@ -74,16 +75,18 @@ def _time_badge(elapsed: "float | None" = None) -> str:
     return color(stamp, "gray")
 
 
-def _user_echo(text: str) -> str:
+def _user_echo(text: str, inline: bool = False) -> str:
     """A submitted user prompt echoed as a full-width reverse-video band, distinct from the answer.
 
-    The width is read here, so each prompt uses the terminal's current width after a resize.
+    The width is read here, so each prompt uses the terminal's current width after a resize. Under
+    the inline editor the band stops one column short, like everything that editor draws, so no line
+    leaves the terminal in a pending wrap.
     """
     import shutil
 
     from .rendering import user_band
 
-    return user_band(text, shutil.get_terminal_size((80, 24)).columns)
+    return user_band(text, shutil.get_terminal_size((80, 24)).columns - (1 if inline else 0))
 
 
 
@@ -640,6 +643,23 @@ class OneShotJsonUI:
         eprint(color(f"  {icon} {name} {result.summary or result.error or ''}", "gray"))
 
 
+def real_dir(root, directory: str) -> str:
+    """A typed relative directory as it is spelled on disk (``SRC/`` → ``src/``), so completion works
+    when the case is off; unchanged when it is absolute, under ``~``, or matches no single entry."""
+    if not directory or directory.startswith(("/", "~")):
+        return directory
+    from .mentions import real_case
+
+    found = real_case(Path(root), directory)
+    if found is None:
+        return directory
+    try:
+        rel = found.relative_to(Path(root)).as_posix()
+    except ValueError:
+        return directory
+    return rel + "/" if rel not in ("", ".") else directory
+
+
 class Repl:
     """The interactive loop."""
 
@@ -651,12 +671,17 @@ class Repl:
         self.labels = getattr(config, "labels", True)
         self.ui = ReplUI(labels=self.labels, verbosity=getattr(config, "verbosity", "full"),
                          emoji=getattr(config, "emoji", True), on_refresh=self._refresh_bar)
-        # The "dock" pins the prompt to a fixed bottom row; it needs the bar's reserved region and a
-        # real TTY. When off (flag/env/non-TTY), we fall back to a plain inline input().
+        # The terminal profile picks the bar: pinned to the bottom row (region), or a line above each
+        # prompt (inline) where the scroll region is not handled. The "dock" pins the prompt above a
+        # pinned bar; it needs a real TTY. Without it the editor works inline, where the cursor is.
         panel_on = getattr(config, "panel", True)
-        self.dock = (getattr(config, "dock", True) and panel_on
-                     and sys.stdout.isatty() and sys.stdin.isatty())
-        self.bar = StatusBar(panel_on, reserve_input=self.dock)
+        tty_io = sys.stdout.isatty() and sys.stdin.isatty()
+        self.bar = make_bar(getattr(config, "bar", "region"), panel_on)
+        self.dock = bool(getattr(config, "dock", True) and panel_on and self.bar.pinned and tty_io)
+        self.bar.reserve_input = self.dock
+        inline_edit = tty_io and not self.dock
+        # Both editors take the input off the screen on submit, so the loop echoes it into the transcript.
+        self._echo_prompt = self.dock or inline_edit
         # The multi-row input dock shares geometry with the bar via a DockLayout so a wrapping line can
         # grow the input area (and shrink it back) without the two disagreeing on row positions.
         self._dock_layout = None
@@ -671,10 +696,15 @@ class Repl:
 
         self.resize = ResizeWatcher() if self.dock else None
         self.editor = LineEditor(
-            enabled=self.dock, on_copy=self._copy_last,
-            layout=self._dock_layout, on_reflow=self._reflow_dock,
+            enabled=self.dock or inline_edit, inline=inline_edit,
+            header=None if self.bar.pinned else self.bar.line, on_copy=self._copy_last,
+            layout=self._dock_layout,
+            # The dock owns the cursor-save slot while editing, so its bar redraws without it. The inline
+            # editor never uses that slot, so a pinned bar above it redraws inside a save and restore,
+            # and the caret stays where the input's relative moves expect it.
+            on_reflow=self._reflow_dock if self.dock else self._refresh_bar,
             completer=self._command_names, resize=self.resize,
-            path_entries=self._path_entries,
+            path_entries=self._path_entries, real_dir=self._real_dir,
             on_idle=self._branch_changed, idle_seconds=getattr(config, "branch_refresh", 10),
         )
         self.session.status_bar = self.bar  # let the /panel command reach it
@@ -705,7 +735,7 @@ class Repl:
 
         base = Path(os.path.expanduser(directory)) if directory else Path(".")
         if not base.is_absolute():
-            base = Path(self.session.config.root) / base
+            base = Path(self.session.config.root) / real_dir(self.session.config.root, directory)
         found = []
         with os.scandir(base) as it:
             for entry in it:
@@ -713,6 +743,9 @@ class Repl:
                     continue
                 found.append((entry.name, entry.is_dir()))
         return found
+
+    def _real_dir(self, directory: str) -> str:
+        return real_dir(self.session.config.root, directory)
 
     def _seed_history(self) -> None:
         """Prime the line editor's ↑/↓ recall with the user prompts from a resumed session."""
@@ -723,7 +756,7 @@ class Repl:
                 text = m.get("content")
                 if not isinstance(text, str):
                     continue
-                line = text.strip()
+                line = typed_part(text).strip()  # what was typed, without the @ attachments
                 if line and (not self.editor.history or self.editor.history[-1] != line):
                     self.editor.history.append(line)
         except Exception:
@@ -738,7 +771,9 @@ class Repl:
                 content = m.get("content")
                 if not isinstance(content, str) or not content.strip():
                     continue
-                text = strip_controls(content.strip())
+                text = strip_controls((typed_part(content) if role == "user" else content).strip())
+                if not text:
+                    continue
                 if role == "user":
                     print(_user_echo(text) if self.labels else (color("› ", "green") + text))
                     printed = True
@@ -800,14 +835,14 @@ class Repl:
             line = raw.strip()
             if not line:
                 continue
-            # In dock mode the input row is transient, so echo the submitted prompt into the scrolling
-            # region to keep it in history (inline input() already echoes what the user typed). Long
-            # image paths are shown as compact [Image N] badges; the real path is still processed.
-            if self.dock:
+            # The editor erased its input on submit, so echo the prompt into the transcript to keep it
+            # in history (plain input() echoes what was typed by itself). Long image paths are shown as
+            # compact [Image N] badges; the real path is still processed.
+            if self._echo_prompt:
                 echo = self._badge_paths(raw)
                 if self.labels and sys.stdout.isatty():
                     print(_time_badge())  # date/time above the request
-                print(_user_echo(echo) if self.labels else (color("› ", "green") + echo))
+                print(_user_echo(echo, self.editor.inline) if self.labels else (color("› ", "green") + echo))
             if _is_slash_command(line):
                 if self._handle_command(line) == commands.QUIT:
                     return 0
@@ -888,6 +923,15 @@ class Repl:
         except Exception:
             return raw
 
+    def _attach_mentions(self, user_text: str) -> str:
+        """Append the workspace files the prompt names with ``@path`` and say what was attached."""
+        from .mentions import attach
+
+        expansion = attach(user_text, self.session.config)
+        if expansion.report:
+            print(color(f"  @ {expansion.report}", "gray"))
+        return expansion.text
+
     def _maybe_fold_images(self, user_text: str) -> str:
         """If the prompt references dropped image files, describe them and fold that into the text.
 
@@ -914,7 +958,7 @@ class Repl:
             with paint_lock:  # serialize with a SIGWINCH repaint now that this also fires mid-turn
                 self._branch_changed()  # the repaint below shows the current branch: note it
                 self._user = self._auth_user()
-                self.bar.render(build_status_text(self.session, self._user, bar_width()))
+                self.bar.render(build_status_text(self.session, self._user, self.bar.text_width()))
         except Exception:
             pass  # the bar must never break the REPL
 
@@ -935,7 +979,7 @@ class Repl:
         """Called by the editor when the wrapping input grows/shrinks: re-establish the region and
         redraw the frame for the new height (without touching the editor's cursor save slot)."""
         try:
-            self.bar.set_text(build_status_text(self.session, self._user, bar_width()))  # refresh text (no output)
+            self.bar.set_text(build_status_text(self.session, self._user, self.bar.text_width()))  # no output
             self.bar.reflow()  # re-establish region + redraw frame; no DECSC/DECRC (editor owns it)
         except Exception:
             pass  # never let a redraw break the input loop
@@ -999,7 +1043,7 @@ class Repl:
         sys.stdout.flush()
         self._banner(note=note)
         try:
-            self.bar.render(build_status_text(self.session, self._user, bar_width()))
+            self.bar.render(build_status_text(self.session, self._user, self.bar.text_width()))
         except Exception:
             pass
 
@@ -1090,7 +1134,7 @@ class Repl:
                 reason = getattr(session, "hook_block_reason", "") or "a UserPromptSubmit hook blocked it"
                 print(color(f"⏹ prompt not sent: {reason}", "yellow"))
                 return
-            user_text = submitted
+            user_text = self._attach_mentions(submitted)
             try:
                 user_text = self._maybe_fold_images(user_text)
             except Interrupted:

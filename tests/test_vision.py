@@ -97,9 +97,37 @@ def test_pick_vision_model_respects_explicit_setting():
     assert pick_vision_model(_Qualified(), _FakeProvider()) == "ollama/llama3.2-vision"
 
 
-def test_pick_vision_model_falls_back_when_nothing_is_capable():
+def test_a_text_only_model_is_never_asked_to_describe_an_image():
+    # Asked anyway, a text-only model invents a description, and the agent answers from it.
+    p = _FakeProvider(models=["ollama/llama3.2", "groq/llama-3.3-70b-versatile"])
+    assert pick_vision_model(_Cfg(), p, fallback="ollama/llama3.2") == ""
+
+
+def test_the_chat_model_is_still_used_when_it_looks_capable_or_the_list_is_unknown():
     p = _FakeProvider(models=["ollama/llama3.2"])
-    assert pick_vision_model(_Cfg(), p, fallback="ollama/llama3.2") == "ollama/llama3.2"
+    assert pick_vision_model(_Cfg(), p, fallback="openai/gpt-6.2-sol") == "openai/gpt-6.2-sol"
+
+    class _NoList(_FakeProvider):
+        def list_models(self):
+            raise OSError("offline")
+
+    assert pick_vision_model(_Cfg(), _NoList(), fallback="ollama/my-model") == "ollama/my-model"
+
+
+def test_without_a_vision_model_the_user_is_told_and_nothing_is_made_up():
+    p = _FakeProvider(models=["ollama/llama3.2"])
+
+    class _Local(_Cfg):
+        def resolve_model(self):
+            return "ollama/llama3.2"
+
+    said = []
+    ui = type("UI", (), {"assistant": lambda self, text: said.append(text)})()
+    img = _tmp_png()
+    out = fold_images_into_text(f"what is on {img}?", _Local(), p, ui=ui)
+    assert p.calls == 0  # no describe call went out
+    assert "could not be read right now (no vision-capable model)" in out and str(img) not in out
+    assert said and "SCOOT_VISION_MODEL" in said[-1] and "shot.png" in said[-1]
 
 
 def test_describe_builds_multimodal_call():

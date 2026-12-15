@@ -182,6 +182,22 @@ def rejected_project_keys(env_path: Path) -> List[str]:
     return [k for k, _ in parse_dotenv(env_path) if allowed_env_key(k) and not project_env_key_allowed(k)]
 
 
+def _terminal_profile(get):
+    """The terminal profile (:mod:`scootcli.termcaps`), with ``SCOOT_TERMINAL`` and ``SCOOT_BAR``
+    checked: a value scoot does not know is an error, not a silent fallback."""
+    from .termcaps import BARS, PROFILES, detect
+
+    forced = (get("SCOOT_TERMINAL") or "").strip().lower()
+    if forced and forced not in PROFILES:
+        raise ConfigError(f"SCOOT_TERMINAL must be one of {', '.join(sorted(PROFILES))}, got {forced!r}")
+    bar = (get("SCOOT_BAR") or "").strip().lower()
+    if bar and bar not in BARS:
+        raise ConfigError(f"SCOOT_BAR must be one of {', '.join(BARS)}, got {bar!r}")
+    return detect({"SCOOT_TERMINAL": forced, "SCOOT_BAR": bar,
+                   "TERMINAL_EMULATOR": get("TERMINAL_EMULATOR") or "", "TERM_PROGRAM": get("TERM_PROGRAM") or "",
+                   "TMUX": get("TMUX") or ""})
+
+
 def _as_bool(value: str) -> bool:
     return value.strip().lower() not in ("false", "0", "no", "off", "")
 
@@ -290,6 +306,9 @@ class Config:
     stream: bool = True  # stream tokens live (SSE) when the UI/terminal supports it
     panel: bool = True  # show the persistent bottom status bar in the REPL (TTY only)
     dock: bool = True  # pin the prompt to a fixed bottom row; output scrolls above it (TTY only)
+    terminal: str = "default"  # the detected terminal profile (termcaps.py); SCOOT_TERMINAL overrides
+    terminal_label: str = "terminal"  # that terminal's name, for /status
+    bar: str = "region"  # status bar: region (pinned, with the dock) | inline (a line above each prompt)
     resume: str = "auto"  # launch resume policy: hint (show last) | auto (reload last) | off
     workspace_context: bool = True  # inject a compact repo map (git + tree) into the agent prompt
     hidden_files: bool = True  # search and the repo map see dot-paths (.github/); the path policy still applies
@@ -336,6 +355,7 @@ class Config:
 
         root = Path(get("SCOOT_ROOT", str(cwd))).resolve()
         model, model_source = _resolve_model_setting(get("SCOOT_MODEL"), root)
+        profile = _terminal_profile(get)
         effort, effort_source = _resolve_effort_setting(get("SCOOT_EFFORT"))
         return cls(
             proxy=get("HTTPS_PROXY") or get("https_proxy") or DEFAULT_PROXY,
@@ -356,6 +376,9 @@ class Config:
             stream=_as_bool(get("SCOOT_STREAM", "true")),
             panel=_as_bool(get("SCOOT_PANEL", "true")),
             dock=_as_bool(get("SCOOT_DOCK", "true")),
+            terminal=profile.name,
+            terminal_label=profile.label,
+            bar=profile.bar,
             resume=get("SCOOT_RESUME", "auto").strip().lower(),
             workspace_context=_as_bool(get("SCOOT_WORKSPACE_CONTEXT", "true")),
             hidden_files=_as_bool(get("SCOOT_HIDDEN_FILES", "true")),

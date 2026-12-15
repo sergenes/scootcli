@@ -52,10 +52,11 @@ def pick_vision_model(config, provider, fallback: str = "") -> str:
             return qualify(provider.default_name, wanted) if hasattr(provider, "default_name") else wanted
         except Exception:
             return wanted
+    listed = True
     try:
         infos = provider.list_models()
     except Exception:
-        infos = []
+        infos, listed = [], False
     ids = []
     for m in infos:
         mid = getattr(m, "id", None) or (m.get("id") if isinstance(m, dict) else None)
@@ -72,7 +73,14 @@ def pick_vision_model(config, provider, fallback: str = "") -> str:
     # has none. Set SCOOT_VISION_MODEL explicitly to override.
     head = fallback.split("/", 1)[0] if "/" in (fallback or "") else ""
     same = [m for m in ids if m.split("/", 1)[0] == head] if head else []
-    return resolve_vision(same or ids, fallback=fallback)
+    if same or ids:
+        return resolve_vision(same or ids, fallback=fallback)
+    # Nothing listed can see images. The chat model is tried only when its name says it can, or when
+    # the list could not be fetched at all: a text-only model asked to describe a picture makes one
+    # up, and the agent would answer from that as if it were the image.
+    if fallback and (not listed or is_vision_model({"id": fallback})):
+        return fallback
+    return ""
 
 
 def describe_images(images: List[EncodedImage], provider, model: str, instruction: str = "",
@@ -122,7 +130,16 @@ def fold_images_into_text(text, config, provider, ui=None, cancel_event=None, mo
         return text
 
     def _note(reason: str) -> str:
-        # Never echo the raw file paths back into the conversation.
+        # Never echo the raw file paths back into the conversation, and tell the user, who would
+        # otherwise only see an answer that ignores the picture.
+        if ui is not None and hasattr(ui, "assistant"):
+            names = ", ".join(getattr(p, "name", str(p)) for p in paths)
+            hint = (" (set SCOOT_VISION_MODEL=provider/model, or pull a local one: ollama pull qwen2.5vl)"
+                    if reason == "no vision-capable model" else "")
+            try:
+                ui.assistant(f"image not read: {names}: {reason}{hint}")
+            except Exception:
+                pass
         msg = f"[{len(paths)} image(s) were attached but could not be read right now ({reason}).]"
         return f"{clean}\n\n{msg}".strip() if clean else msg
 

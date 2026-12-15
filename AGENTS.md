@@ -19,7 +19,9 @@ Models are addressed as `provider/model`.
   - `approvals.py`: approval prompts, modes, shell denylist.
   - `logo.py`: the mascot (banner, `/help`, status-bar face, labels).
   - `keys.py` / `status.py` / `activity.py` / `rendering.py`: raw-mode ESC handling, spinner, ANSI, diffs, redaction.
-  - `lineeditor.py` / `panel.py` / `resize.py`: fixed-bottom input dock, the status bar, and SIGWINCH handling (wake-up pipe, cursor reports, re-anchor geometry).
+  - `lineeditor.py` / `panel.py` / `resize.py`: the input dock and the inline editor (relative cursor moves only), the pinned and inline status bars, and SIGWINCH handling (wake-up pipe, cursor reports, re-anchor geometry).
+  - `termcaps.py`: which terminal this is (`TERMINAL_EMULATOR`, `TERM_PROGRAM`) and which bar it gets; add a terminal as one row there.
+  - `mentions.py`: `@path` file references, attached to the prompt under the path policy.
   - `images.py` / `vision.py`: image path detection, encoding, and description through the provider layer.
   - `sessions.py` / `context.py` / `project.py` / `worktree.py` / `workspace.py` / `clipboard.py`: persistence, compaction, `/init`, worktrees, repo map, clipboard.
   - `diagnostics.py`: the latest error per session, metadata only, behind `/error`.
@@ -29,7 +31,7 @@ Models are addressed as `provider/model`.
   - `commands/`: slash commands (drop-in registry).
   - `tools/`: `read_file`, `list_dir`, `search`, `write_file`, `edit_file`, `run_shell`, `update_plan`, and the opt-in `web_search` (SearXNG, only when `SCOOT_SEARCH_URL` is set) (drop-in registry, path-sandboxed).
   - `presets.py`: `explain` and `edit` presets that seed the same agent.
-- `tests/`: network-free pytest suite (`conftest.py` restores the environment around each test); the ripgrep cases skip when `rg` is not installed, and CI installs it.
+- `tests/`: network-free pytest suite (`conftest.py` restores the environment around each test); the ripgrep cases skip when `rg` is not installed, and CI installs it. `vtscreen.py` replays terminal output on a small screen model, for tests of what a user would see.
 - `scripts/build.sh`: builds `dist/scoot.pyz`, its checksum `dist/scoot.pyz.sha256` (attach both to the GitHub release: `install.sh` verifies one against the other), the wheel, and the sdist.
 - `pyproject.toml`: packaging; the version lives in `scootcli/__init__.py`.
 - `setup.py`: only the PyPI description, the README with its relative links rewritten to GitHub at the release tag, so push the `vX.Y.Z` tag before uploading to PyPI.

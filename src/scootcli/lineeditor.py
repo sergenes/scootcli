@@ -27,6 +27,14 @@ cursor position (``ESC[6n``) right after saving that spot (the "anchor" the answ
 again for the caret after a resize; the difference says how far the content moved, and
 :func:`~scootcli.resize.plan_reanchor` turns that into the scroll + clear + redraw that keeps the
 transcript, the input, and the bar consistent at the new size.
+
+**Inline.** Some terminals mishandle the scroll region and absolute cursor moves the dock needs (the
+JetBrains terminal redrew every keystroke onto a new line), and ``--no-dock`` turns the dock off on
+purpose. There the editor runs *inline*: the input is edited where the cursor is, with the same keys,
+history, completion, and Ctrl-S, using only carriage return, erase-below, and relative moves
+(:func:`inline_frame`). A long line wraps onto more rows; an optional header line (the inline status
+bar) sits above it. On submit the whole block is erased, so the REPL echoes the prompt the same way
+in both modes.
 """
 
 from __future__ import annotations
@@ -259,21 +267,23 @@ def _common_prefix(names) -> str:
     return os.path.commonprefix(list(names))
 
 
-def complete(state: EditorState, commands=(), entries=None):
+def complete(state: EditorState, commands=(), entries=None, real_dir=None):
     """Tab. Returns ``(next_state, listing)``; ``listing`` is the names to show, empty for none.
 
     A buffer that is one ``/word`` completes as a slash command. Any other word under the caret
     completes as a file path (so does a ``/word`` no command starts with, which may be an absolute
-    path). ``commands`` are names without the slash; ``entries(directory_text)`` returns the
-    ``(name, is_dir)`` pairs of the directory typed so far (``""`` for the workspace root). Pure and
-    unit-testable. Any other key ends a completion run (see :func:`apply_key`).
+    path), and so does an ``@path`` reference. ``commands`` are names without the slash;
+    ``entries(directory_text)`` returns the ``(name, is_dir)`` pairs of the directory typed so far
+    (``""`` for the workspace root); ``real_dir(directory_text)``, when given, returns that directory
+    as it is spelled on disk. Pure and unit-testable. Any other key ends a completion run (see
+    :func:`apply_key`).
     """
     buf = state.buffer
     if buf.startswith("/") and " " not in buf and state.cursor == len(buf):
         done = _complete_command(state, commands)
         if done is not None:
             return done
-    return _complete_path(state, entries)
+    return _complete_path(state, entries, real_dir)
 
 
 def _complete_command(state: EditorState, commands):
@@ -297,12 +307,15 @@ def _complete_command(state: EditorState, commands):
                    comp_kind="command", cleared=False), listing
 
 
-def _complete_path(state: EditorState, entries):
+def _complete_path(state: EditorState, entries, real_dir=None):
     """Complete the word that ends at the caret as a path.
 
     One match is inserted (a directory ends in ``/``, a file at the end of the line gets a space).
     Several extend the word to their common prefix; a second Tab in a row lists them. Dot-names are
-    offered only once a ``.`` is typed.
+    offered only once a ``.`` is typed. Case counts first; when nothing matches with it, case is
+    ignored and the name is inserted as it is spelled on disk (``pl`` becomes ``PLAN.md``). An
+    ``@`` before the path (a file reference) is kept, it completes inside the workspace only, and a
+    bare ``@`` lists the workspace root at once.
     """
     idle = replace(state, comp_prefix=None, comp_kind="")
     buf, cur = state.buffer, state.cursor
@@ -310,35 +323,56 @@ def _complete_path(state: EditorState, entries):
         return idle, ()
     start = buf.rfind(" ", 0, cur) + 1
     word = buf[start:cur]
-    if not word:
+    lead = "@" if word.startswith("@") else ""
+    path = word[len(lead):]
+    if not word or (lead and path.startswith(("/", "~"))):
         return idle, ()
-    if word == "~":
+    if path == "~":
         directory, base = "~/", ""
     else:
-        cut = word.rfind("/") + 1
-        directory, base = word[:cut], word[cut:]
+        cut = path.rfind("/") + 1
+        directory, base = path[:cut], path[cut:]
     try:
         found = sorted(set((str(n), bool(d)) for n, d in entries(directory)))
     except Exception:
         found = []
-    found = [(n, d) for n, d in found if n.startswith(base) and (base.startswith(".") or not n.startswith("."))]
-    if not found:
+    typed_dir = directory
+    if real_dir is not None and directory:
+        try:
+            directory = real_dir(directory) or directory
+        except Exception:
+            pass
+
+    def visible(name: str) -> bool:
+        return base.startswith(".") or not name.startswith(".")
+
+    matches = [(n, d) for n, d in found if n.startswith(base) and visible(n)]
+    if not matches and base:
+        low = base.lower()
+        matches = [(n, d) for n, d in found if n.lower().startswith(low) and visible(n)]
+    if not matches:
         return idle, ()
+    listing = tuple(n + ("/" if d else "") for n, d in matches)
 
     def put(text: str, **marks) -> EditorState:
+        text = lead + text
         return replace(state, buffer=buf[:start] + text + buf[cur:], cursor=start + len(text),
                        cleared=False, **marks)
 
-    if len(found) == 1:
-        name, is_dir = found[0]
+    if len(matches) == 1:
+        name, is_dir = matches[0]
         tail = "/" if is_dir else (" " if cur == len(buf) else "")
         return put(directory + name + tail, comp_prefix=None, comp_kind=""), ()
-    common = _common_prefix(n for n, _ in found)
+    common = _common_prefix(n for n, _ in matches)  # agreeing on case too, or it is not inserted
     if len(common) > len(base):
         grown = directory + common
-        return put(grown, comp_prefix=grown, comp_kind="path"), ()
+        return put(grown, comp_prefix=lead + grown, comp_kind="path"), ()
+    if lead and not path:  # a bare @: show what can be referenced
+        return replace(state, comp_prefix=word, comp_kind="path"), listing
     if state.comp_kind == "path" and state.comp_prefix == word:  # the second Tab in a row
-        return state, tuple(n + ("/" if d else "") for n, d in found)
+        return state, listing
+    if directory != typed_dir:  # nothing to extend, but the directory gets its spelling on disk
+        return put(directory + base, comp_prefix=lead + directory + base, comp_kind="path"), ()
     return replace(state, comp_prefix=word, comp_kind="path"), ()
 
 
@@ -397,6 +431,48 @@ def wrap_layout(prompt_len: int, buffer: str, cursor: int, cols: int, max_rows: 
 
 
 
+INLINE_MAX_ROWS = 12  # the inline input grows to this many rows, then scrolls
+
+
+def inline_frame(prompt: str, buffer: str, cursor: int, cols: int, up: int = 0, header: str = "",
+                 max_rows: int = INLINE_MAX_ROWS, styled_prompt: str = None):
+    """Redraw the inline input block where it is. Pure; returns ``(escapes, up)``.
+
+    ``up`` is how many rows the cursor sits below the top of the block drawn last time (its header
+    included). The escapes move up there, erase to the end of the screen, write ``header`` (one row,
+    already fitted to the width) and the wrapped input, and step back to the caret: carriage return,
+    ``ESC[nA``, ``ESC[nC``, and ``ESC[J`` only, so nothing depends on where on the screen the block
+    is. Rows are one column narrower than the terminal, so writing one never leaves the terminal in a
+    pending wrap. The returned ``up`` is the caret's row in the new block, for the next redraw.
+    """
+    width = max(2, int(cols) - 1)
+    pw = len(prompt)
+    top, height, caret_line, caret_col = wrap_layout(pw, buffer, cursor, width, max_rows)
+    stream = prompt + buffer
+    rows = []
+    for i in range(height):
+        line = top + i
+        seg = stream[line * width:(line + 1) * width]
+        if line == 0 and styled_prompt is not None:
+            seg = styled_prompt + seg[pw:]
+        rows.append(seg)
+    out = (f"\033[{up}A" if up > 0 else "") + "\r\033[J"
+    if header:
+        out += header + "\r\n"
+    out += "\r\n".join(rows)
+    caret_row = caret_line - top
+    back = (height - 1) - caret_row
+    if back > 0:
+        out += f"\033[{back}A"
+    out += "\r" + (f"\033[{caret_col}C" if caret_col > 0 else "")
+    return out, (1 if header else 0) + caret_row
+
+
+def inline_clear(up: int) -> str:
+    """Erase an inline block whose caret is ``up`` rows below its top; the cursor ends at its top."""
+    return (f"\033[{up}A" if up > 0 else "") + "\r\033[J"
+
+
 def parse_cursor_report(body: str):
     """``"row;col"`` (the inside of ``ESC[row;colR``) → ``("cursor", row, col)``, or ``None`` if malformed."""
     row, sep, col = body.partition(";")
@@ -413,14 +489,20 @@ class LineEditor:
     CURSOR_REPORT_TIMEOUT = 0.15
 
     def __init__(self, enabled: bool = True, on_copy=None, layout=None, on_reflow=None, completer=None,
-                 resize=None, path_entries=None, on_idle=None, idle_seconds: float = 0):
+                 resize=None, path_entries=None, on_idle=None, idle_seconds: float = 0,
+                 inline: bool = False, header=None, real_dir=None):
         self.enabled = bool(enabled) and _HAVE_TERMIOS and sys.stdin.isatty() and sys.stdout.isatty()
+        self.inline = bool(inline)  # edit where the cursor is, relative moves only (no dock)
+        self.header = header     # zero-arg callable → the line drawn above the inline input ("" = none)
+        self._header = ""        # that line, as fetched for the prompt being read
+        self._inline_up = 0      # rows from the top of the drawn inline block down to the caret
         self.history: list = []  # submitted lines, oldest→newest (↑/↓ recall)
         self.on_copy = on_copy   # zero-arg callback for Ctrl-S (copies + prints its own feedback)
         self.layout = layout     # shared DockLayout for multi-row growth (None = legacy single row)
         self.on_reflow = on_reflow  # called after layout.input_rows changes (re-establish region+frame)
         self.completer = completer  # zero-arg callable → iterable of slash-command names (no leading /)
         self.path_entries = path_entries  # directory text → (name, is_dir) pairs, for path completion
+        self.real_dir = real_dir  # directory text → the same directory spelled as on disk (or None)
         self.on_idle = on_idle   # zero-arg callable, True when the bar is stale (the Git branch moved)
         self.idle_seconds = max(0.0, float(idle_seconds or 0))  # how long a quiet prompt waits; 0 = never
         self.resize = resize     # ResizeWatcher: wakes the read loop on SIGWINCH (None = poll on keys)
@@ -459,15 +541,20 @@ class LineEditor:
             tty.setraw(fd)  # raw: deliver Ctrl-C/Ctrl-D as bytes (we translate them ourselves)
             self.active = True
             sys.stdout.write(_PASTE_ON)  # ask the terminal to bracket pasted text
-            sys.stdout.write("\0337")  # DECSC: save the in-region cursor to restore afterwards
-            # Ask where that anchor is, and wait briefly for the answer before the first paint: if the
-            # last turn ended with the cursor inside the dock (a resize while it ran), the transcript's
-            # tail must be scrolled up before the input rows are drawn over it.
-            self._request_cursor("anchor")
-            if self._await_cursor("anchor") and self._anchor_below_region():
-                self._repaint(prompt, state)
-            else:
+            if self.inline:
+                self._inline_up = 0
+                self._header = self._fetch_header()
                 self._render(prompt, state)
+            else:
+                sys.stdout.write("\0337")  # DECSC: save the in-region cursor to restore afterwards
+                # Ask where that anchor is, and wait briefly for the answer before the first paint: if
+                # the last turn ended with the cursor inside the dock (a resize while it ran), the
+                # transcript's tail must be scrolled up before the input rows are drawn over it.
+                self._request_cursor("anchor")
+                if self._await_cursor("anchor") and self._anchor_below_region():
+                    self._repaint(prompt, state)
+                else:
+                    self._render(prompt, state)
             while not state.done:
                 key = self._next_key()
                 if key is None:  # stream closed → treat as EOF
@@ -488,7 +575,7 @@ class LineEditor:
                 elif key == "\x1b":  # lone ESC (no recognised sequence) → ignore
                     continue
                 elif key == _TAB:  # complete a /command or a path; several matches are listed
-                    state, listing = complete(state, self._candidates(), self.path_entries)
+                    state, listing = complete(state, self._candidates(), self.path_entries, self.real_dir)
                     if listing:
                         self._show_listing(listing)
                 else:
@@ -505,7 +592,11 @@ class LineEditor:
             # clear the WHOLE grown band (pad + input rows + spacer + bar) — not just the input rows —
             # so a grown dock never leaves a stale row behind that would scroll up into the transcript.
             rows = shutil.get_terminal_size((80, 24)).lines
-            if self.layout is not None:
+            if self.inline:
+                # Erase the block and its header: the REPL echoes the prompt into the transcript.
+                sys.stdout.write(inline_clear(self._inline_up))
+                self._inline_up = 0
+            elif self.layout is not None:
                 band_top = self.layout.top_pad_row(rows)  # top of the current (possibly grown) band
                 for r in range(band_top, rows + 1):
                     sys.stdout.write(f"\033[{max(1, r)};1H\033[2K")
@@ -516,7 +607,8 @@ class LineEditor:
             else:
                 inrow = max(1, rows - 1)
                 sys.stdout.write(f"\033[{inrow};1H\033[2K")
-            sys.stdout.write("\0338")  # DECRC: restore the cursor back into the output region
+            if not self.inline:
+                sys.stdout.write("\0338")  # DECRC: restore the cursor back into the output region
             sys.stdout.write(_PASTE_OFF)  # stop bracketing paste once we hand control back
             sys.stdout.flush()
             termios.tcsetattr(fd, termios.TCSADRAIN, old)
@@ -708,6 +800,14 @@ class LineEditor:
         """
         if self.on_copy is None:
             return
+        if self.inline:
+            sys.stdout.write(inline_clear(self._inline_up))  # the feedback goes where the block was
+            self._inline_up = 0
+            try:
+                self.on_copy()
+            finally:
+                sys.stdout.write("\r")  # raw mode: the callback's newline did not return the carriage
+            return  # the caller redraws the block below the feedback
         sys.stdout.write("\0338")  # DECRC: restore the in-region cursor
         try:
             self.on_copy()
@@ -723,7 +823,14 @@ class LineEditor:
             stale = bool(self.on_idle()) if self.on_idle is not None else False
         except Exception:
             stale = False
-        if stale and self.on_reflow is not None:
+        if not stale:
+            return
+        if self.inline:
+            if self.on_reflow is not None:
+                self.on_reflow()  # refreshes the bar's text; an inline bar draws nothing itself
+            self._header = self._fetch_header()
+            self._render(prompt, state)
+        elif self.on_reflow is not None:
             self.on_reflow()
             self._render(prompt, state)
 
@@ -733,6 +840,13 @@ class LineEditor:
         The terminal is in raw mode here, so each line ends in an explicit CR LF.
         """
         cols = shutil.get_terminal_size((80, 24)).columns
+        if self.inline:
+            # The matches take the block's place; the caller redraws the block below them.
+            sys.stdout.write(inline_clear(self._inline_up))
+            self._inline_up = 0
+            for line in format_columns(names, cols):
+                sys.stdout.write(color(line, "gray") + "\r\n")
+            return
         sys.stdout.write("\0338")  # DECRC: restore the in-region cursor
         try:
             for line in format_columns(names, cols):
@@ -743,7 +857,9 @@ class LineEditor:
 
     def _render(self, prompt: str, state: EditorState) -> None:
         """Draw the prompt + buffer on the fixed input row(s) and place the caret at the edit point."""
-        if self.layout is not None:
+        if self.inline:
+            self._render_inline(prompt, state)
+        elif self.layout is not None:
             self._render_multi(prompt, state)
         else:
             self._render_single(prompt, state)
@@ -758,7 +874,7 @@ class LineEditor:
         region and the frame are re-established, the anchor is re-saved (DECSC) where the answer will
         print, and the input is drawn at its new place. Emitted as one write so nothing interleaves.
         """
-        if self.layout is None:
+        if self.layout is None or self.inline:
             self._render(prompt, state)
             return
         from .resize import input_rewrap_rows, plan_reanchor
@@ -791,6 +907,25 @@ class LineEditor:
         sys.stdout.write(f"\033[{plan.cursor_row};{col}H\0337")  # re-save where output resumes
         self._anchor = (plan.anchor_row, col)  # keep the virtual row: a later grow may bring it back
         self._render(prompt, state)
+
+    def _fetch_header(self) -> str:
+        if self.header is None:
+            return ""
+        try:
+            return self.header() or ""
+        except Exception:
+            return ""  # the bar is a nicety; never lose the prompt over it
+
+    def _render_inline(self, prompt: str, state: EditorState) -> None:
+        """Redraw the inline block (header and wrapped input) where it is; see :func:`inline_frame`."""
+        size = shutil.get_terminal_size((80, 24))
+        header_rows = 1 if self._header else 0
+        max_rows = max(1, min(INLINE_MAX_ROWS, size.lines - header_rows - 1))
+        out, self._inline_up = inline_frame(prompt, state.buffer, state.cursor, size.columns,
+                                            self._inline_up, self._header, max_rows,
+                                            styled_prompt=color(prompt, "green"))
+        sys.stdout.write(out)
+        sys.stdout.flush()
 
     def _render_single(self, prompt: str, state: EditorState) -> None:
         """Legacy one-row renderer: long lines scroll horizontally to keep the caret visible."""

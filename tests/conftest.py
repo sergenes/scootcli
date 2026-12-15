@@ -19,6 +19,9 @@ import pytest
 _PROVIDER_KEYS = ("OPENAI_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "XAI_API_KEY", "GROQ_API_KEY")
 _PROXY_KEYS = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
                "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy")
+# The variables terminals set about themselves: a test run inside the JetBrains terminal must see
+# the same default terminal profile as one anywhere else.
+_TERMINAL_KEYS = ("TERMINAL_EMULATOR", "TERM_PROGRAM", "TMUX")
 
 
 @pytest.fixture(autouse=True)
@@ -34,7 +37,8 @@ def _isolated_environment(monkeypatch):
         # Clear every scoot/provider/proxy variable up front, so a stray SCOOT_APPROVAL, SCOOT_ROUTER,
         # lowercase proxy, or the like from the developer's shell never leaks into a test.
         for key in list(os.environ):
-            if key.startswith("SCOOT_") or key in _PROVIDER_KEYS or key in _PROXY_KEYS:
+            if (key.startswith("SCOOT_") or key in _PROVIDER_KEYS or key in _PROXY_KEYS
+                    or key in _TERMINAL_KEYS):
                 os.environ.pop(key, None)
         # Then point config/state at the throwaway dir (set after the clear so they survive it).
         os.environ["XDG_CONFIG_HOME"] = os.path.join(tmp, "xdg")
